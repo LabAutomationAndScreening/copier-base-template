@@ -20,13 +20,14 @@ Run it from the repo the PR belongs to. It prints JSON:
     ]
   }
 
-`own_commits` are the PR's own commits: those between the reviewed base and the reviewed commit, less every commit
-reached by a merged PR's head that lies in that range. Such a head belongs to a PR this branch was stacked on that has
+`own_commits` are the PR's own commits, merge commits included (a bead may cite the merge that brought in its work):
+those between the reviewed base and the reviewed commit, less every commit reached by a merged PR's head that lies in
+that range. Such a head belongs to a PR this branch was stacked on that has
 since been squash-merged: the squash put new commits on the base, so the stacked-on PR's own commits never became part
 of the base's history. `stacked_on` lists those PRs. Only the 100 most recently merged PRs into the base branch are
 checked.
 
-A bead matches when its title, description, notes or close reason holds:
+A bead matches when its title, description, notes or close reason holds, ignoring case as `bd list`'s own filters do:
   - the branch name, not as part of a longer name (`feature` doesn't match `feature--layer`);
   - `PR #<pr>`, not followed by another digit (`PR #85` doesn't match `PR #850`);
   - the first seven characters of one of the PR's own commits, not preceded by another hex digit.
@@ -89,7 +90,7 @@ def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str
 
 
 def own_commits(*, base: str, commit: str, stacked_on: list[dict[str, Any]]) -> list[str]:
-    args = ["log", "--no-merges", "--format=%H", f"{base}..{commit}"]
+    args = ["log", "--format=%H", f"{base}..{commit}"]
     if stacked_on:
         args.append("--not")
         args.extend(pr["head"] for pr in stacked_on)
@@ -118,12 +119,12 @@ def read_beads() -> tuple[list[dict[str, Any]] | None, str | None]:
 
 def search_patterns(*, branch: str, pr: int, commits: list[str]) -> list[tuple[str, str, re.Pattern[str]]]:
     patterns: list[tuple[str, str, re.Pattern[str]]] = [
-        ("branch", branch, re.compile(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)")),
-        ("pr", f"PR #{pr}", re.compile(rf"PR #{pr}(?!\d)")),
+        ("branch", branch, re.compile(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", re.IGNORECASE)),
+        ("pr", f"PR #{pr}", re.compile(rf"PR #{pr}(?!\d)", re.IGNORECASE)),
     ]
     for sha in commits:
         short = sha[:SHORT_SHA_LENGTH]
-        patterns.append(("commit", short, re.compile(rf"(?<![0-9a-f]){short}")))
+        patterns.append(("commit", short, re.compile(rf"(?<![0-9a-f]){short}", re.IGNORECASE)))
     return patterns
 
 
