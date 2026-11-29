@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Find the beads that name a PR's branch, the PR, or one of the PR's own commits, for the review-open-pr skill.
+
+Usage:
+  find_beads.py <pr> --branch <headRefName> --base-branch <baseRefName> --commit <reviewed commit> --base <reviewed base>
+
+Run it from the repo the PR belongs to. It prints JSON:
+  {
+    "beads_available": <bool>,
+    "beads_error": null | "<why the bead database couldn't be read: bd isn't installed, or `bd list` failed>",
+    "own_commits": ["<full sha>", ...],
+    "stacked_on": [{"pr": <number>, "head": "<full sha>"}, ...],
+    "matches": [
+      {"id", "title", "status", "issue_type", "parent", "description", "notes", "close_reason",
+       "matched": [{"term": "<what matched>", "kind": "branch" | "pr" | "commit", "field": "<bead field>",
+                    "context": "<the text around the match>"}, ...]}
+    ]
+  }
+
+`own_commits` are the PR's own commits: those between the reviewed base and the reviewed commit, less every commit
+reached by a merged PR's head that lies in that range. Such a head belongs to a PR this branch was stacked on that has
+since been squash-merged: the squash put new commits on the base, so the stacked-on PR's own commits never became part
+of the base's history. `stacked_on` lists those PRs. Only the 100 most recently merged PRs into the base branch are
+checked.
+
+A bead matches when its title, description, notes or close reason holds:
+  - the branch name, not as part of a longer name (`feature` doesn't match `feature--layer`);
+  - `PR #<pr>`, not followed by another digit (`PR #85` doesn't match `PR #850`);
+  - the first seven characters of one of the PR's own commits, not preceded by another hex digit.
+
+Which match is the PR's ticket, and which only mentions the PR, is for the caller to decide: `matched` gives the
+evidence. A bead that names one of the PR's commits only as the point another branch started from is not its ticket.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "pr-comments"))
+from utils import gh_rest
+
+SHORT_SHA_LENGTH = 7
+MERGED_PR_LIMIT = 100
+CONTEXT_CHARACTERS = 80
+SEARCHED_FIELDS = ("title", "description", "notes", "close_reason")
+GIT_TIMEOUT_SECONDS = 60
+BD_TIMEOUT_SECONDS = 60
+
+
+def _git_lines(*args: str) -> list[str]:
+    result = subprocess.run(  # noqa: S603 — git is the only executable, and every value is passed as a separate argument
+        ["git", *args],  # noqa: S607 — git is found on PATH like every other skill script's tools
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=GIT_TIMEOUT_SECONDS,
+    )
+    lines: list[str] = []
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        if stripped:
+            lines.append(stripped)
+    return lines
+
+
+def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str, Any]]:
+    in_range = set(_git_lines("log", "--format=%H", f"{base}..{commit}"))
+    merged = gh_rest(
+        "pr",
+        "list",
+        "--state",
+        "merged",
+        "--base",
+        base_branch,
+        "--limit",
+        str(MERGED_PR_LIMIT),
+        "--json",
+        "number,headRefOid",
+    )
+    return [{"pr": pr["number"], "head": pr["headRefOid"]} for pr in merged if pr["headRefOid"] in in_range]
+
+
+def own_commits(*, base: str, commit: str, stacked_on: list[dict[str, Any]]) -> list[str]:
+    args = ["log", "--no-merges", "--format=%H", f"{base}..{commit}"]
+    if stacked_on:
+        args.append("--not")
+        args.extend(pr["head"] for pr in stacked_on)
+    return _git_lines(*args)
+
+
+def read_beads() -> tuple[list[dict[str, Any]] | None, str | None]:
+    try:
+        result = subprocess.run(
+            ["bd", "list", "--all", "--limit", "0", "--json"],  # noqa: S607 — bd is found on PATH, as the skill runs it
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            timeout=BD_TIMEOUT_SECONDS,
+        )
+    except FileNotFoundError:
+        return None, "bd isn't installed"
+    if result.returncode != 0:
+        return None, f"`bd list` failed with exit status {result.returncode}: {result.stderr.strip()}"
+    output = result.stdout.strip()
+    if not output:
+        return [], None
+    return json.loads(output), None
+
+
+def search_patterns(*, branch: str, pr: int, commits: list[str]) -> list[tuple[str, str, re.Pattern[str]]]:
+    patterns: list[tuple[str, str, re.Pattern[str]]] = [
+        ("branch", branch, re.compile(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)")),
+        ("pr", f"PR #{pr}", re.compile(rf"PR #{pr}(?!\d)")),
+    ]
+    for sha in commits:
+        short = sha[:SHORT_SHA_LENGTH]
+        patterns.append(("commit", short, re.compile(rf"(?<![0-9a-f]){short}")))
+    return patterns
+
+
+def _context(text: str, match: re.Match[str]) -> str:
+    start = max(match.start() - CONTEXT_CHARACTERS, 0)
+    end = min(match.end() + CONTEXT_CHARACTERS, len(text))
+    return " ".join(text[start:end].split())
+
+
+def find_matches(beads: list[dict[str, Any]], patterns: list[tuple[str, str, re.Pattern[str]]]) -> list[dict[str, Any]]:
+    matches: list[dict[str, Any]] = []
+    for bead in beads:
+        matched: list[dict[str, str]] = []
+        for field in SEARCHED_FIELDS:
+            text = bead.get(field)
+            if not text:
+                continue
+            for kind, term, pattern in patterns:
+                found = pattern.search(text)
+                if found is None:
+                    continue
+                matched.append({"term": term, "kind": kind, "field": field, "context": _context(text, found)})
+        if not matched:
+            continue
+        entry: dict[str, Any] = {}
+        for key in ("id", "title", "status", "issue_type", "parent", *SEARCHED_FIELDS[1:]):
+            entry[key] = bead.get(key)
+        entry["matched"] = matched
+        matches.append(entry)
+    return matches
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    _ = parser.add_argument("pr", type=int)
+    _ = parser.add_argument("--branch", required=True, help="the PR's headRefName")
+    _ = parser.add_argument("--base-branch", required=True, help="the PR's baseRefName")
+    _ = parser.add_argument("--commit", required=True, help="the reviewed commit")
+    _ = parser.add_argument("--base", required=True, help="the reviewed base")
+    args = parser.parse_args()
+
+    stacked = stacked_on_prs(base_branch=args.base_branch, base=args.base, commit=args.commit)
+    commits = own_commits(base=args.base, commit=args.commit, stacked_on=stacked)
+    beads, error = read_beads()
+    matches: list[dict[str, Any]] = []
+    if beads is not None:
+        matches = find_matches(beads, search_patterns(branch=args.branch, pr=args.pr, commits=commits))
+    output = {
+        "beads_available": beads is not None,
+        "beads_error": error,
+        "own_commits": commits,
+        "stacked_on": stacked,
+        "matches": matches,
+    }
+    print(json.dumps(output, indent=2))  # noqa: T201 — the JSON on stdout is the script's output
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
