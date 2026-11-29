@@ -4,7 +4,7 @@ description: Reviews an open PR with the built-in /code-review, reporting every 
 when_to_use: /review-open-pr, "review this PR and post the findings", "review PR N with all findings", "run the full AI review on the open PR".
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage
+allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/review-open-pr/find_beads.py *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage
 argument-hint: "[low|medium|high|xhigh|max] [<pr number>]"
 ---
 
@@ -141,34 +141,40 @@ From it, note:
 
 ### The PR's beads
 
-Find every bead, open or closed, whose description or notes name `<headRefName>` or `PR #<pr>`. A PR's bead
-need not be an epic's child, so search the text itself; each match comes with its parent, description and
-notes:
+Find every bead, open or closed, that names `<headRefName>`, `PR #<pr>` or one of the PR's own commits. A
+PR's ticket is often closed before the PR is opened, so it may name only the commits that did its work, and
+often only in its close reason, which `bd list`'s `--desc-contains` and `--notes-contains` filters don't search.
+A script does the search:
 
 ```bash
-bd list --all --desc-contains '<headRefName>' --json
-bd list --all --notes-contains '<headRefName>' --json
-bd list --all --desc-contains 'PR #<pr>' --json
-bd list --all --notes-contains 'PR #<pr>' --json
+.claude/skills/review-open-pr/find_beads.py <pr> --branch <headRefName> --base-branch <baseRefName> --commit <reviewed commit> --base <reviewed base>
 ```
 
-The filters match substrings. Drop a match only when it names neither `<headRefName>` nor this PR, that is,
-when every `PR #<pr>` in it is the start of a longer number (`PR #850` when looking for `PR #85`). Sort each
-one left:
+It works out the PR's own commits, leaving out those of a squash-merged PR this branch was stacked on
+(`stacked_on`), and lists each bead whose title, description, notes or close reason names the branch, the PR or
+one of those commits. Each match comes with its parent, its text, and under `matched` which term matched in which
+field, with the text around it. Sort each one:
 
 - **The PR's ticket**: a bead whose text says this PR or branch carries its work, such as notes naming the
-  branch it was done on or saying it opened this PR. Its parent decides what it is:
+  branch it was done on, saying it opened this PR, or a close reason naming the PR's commits as the ones that
+  did its work. Its parent decides what it is:
   - a split epic, one `/split-branch-into-prs` made (its description names the big branch it splits, the tip
     SHA the plan was made from, and the layers with their bases): this PR is that epic's layer, and the bead is
     the layer's child. See the next two sections.
   - no parent, or any other epic: the bead alone doesn't make this PR a layer. Carry the user's dated decisions
-    in its description and notes into the brief's review state as settled, each with the bead ID and date, in
-    the bead's own words. When it has a parent epic, carry that epic's decisions too, but only those about this
-    PR's work.
-- **Related**: a bead that only mentions the PR, such as follow-up work waiting on it or the record of an
-  earlier review run. Carry a decision it records about this PR's code the same way, and leave the rest.
+    in its description, notes and close reason into the brief's review state as settled, each with the bead ID
+    and date, in the bead's own words. When it has a parent epic, carry that epic's decisions too, but only those
+    about this PR's work.
+- **Related**: a bead that only mentions the PR, such as follow-up work waiting on it, the record of an
+  earlier review run, or another branch's ticket that names one of this PR's commits as the point its branch
+  started from. So is a split epic's child whose notes name a layer branch other than `<headRefName>`, even
+  when it matched on commits in this PR's range: reviewing the big branch's own PR, a layer folded back into it
+  (or merged in from `main` after its squash) brings its commits along, and its head SHA is in its child's
+  notes. Carry a decision it records about this PR's code the same way, and leave the rest.
 
-With no `bd` or no `.beads/` (a rebuilt environment loses them), skip this and rely on the PR body and threads.
+When `beads_available` is false (`bd` isn't installed, or `bd list` failed: a rebuilt environment loses the
+database), say so in the brief with `beads_error`, and rely on the PR body and threads. Go by the script, not by
+whether a `.beads/` folder exists: `BEADS_DIR` can put the database elsewhere.
 
 ### Is this one layer of a split big branch?
 
