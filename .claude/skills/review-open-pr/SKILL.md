@@ -167,7 +167,10 @@ field, with the text around it. Sort each one:
     about this PR's work.
 - **Related**: a bead that only mentions the PR, such as follow-up work waiting on it, the record of an
   earlier review run, or another branch's ticket that names one of this PR's commits as the point its branch
-  started from. Carry a decision it records about this PR's code the same way, and leave the rest.
+  started from. So is a split epic's child whose notes name a layer branch other than `<headRefName>`, even
+  when it matched on commits in this PR's range: reviewing the big branch's own PR, a layer folded back into it
+  (or merged in from `main` after its squash) brings its commits along, and its head SHA is in its child's
+  notes. Carry a decision it records about this PR's code the same way, and leave the rest.
 
 When `beads_available` is false (`bd` isn't installed, or `bd list` failed: a rebuilt environment loses the
 database), say so in the brief with `beads_error`, and rely on the PR body and threads. Go by the script, not by
