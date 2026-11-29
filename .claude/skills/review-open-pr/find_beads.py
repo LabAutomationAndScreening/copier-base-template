@@ -10,7 +10,7 @@ Usage:
 Run it from the repo the PR belongs to. It prints JSON:
   {
     "beads_available": <bool>,
-    "beads_error": null | "<why the bead database couldn't be read: bd isn't installed, or `bd list` failed>",
+    "beads_error": null | "<why the bead database couldn't be read: bd isn't installed, or `bd list` failed or timed out>",
     "own_commits": ["<full sha>", ...],
     "stacked_on": [{"pr": <number>, "head": "<full sha>"}, ...],
     "matches": [
@@ -109,6 +109,8 @@ def read_beads() -> tuple[list[dict[str, Any]] | None, str | None]:
         )
     except FileNotFoundError:
         return None, "bd isn't installed"
+    except subprocess.TimeoutExpired:
+        return None, f"`bd list` didn't finish within {BD_TIMEOUT_SECONDS} seconds"
     if result.returncode != 0:
         return None, f"`bd list` failed with exit status {result.returncode}: {result.stderr.strip()}"
     output = result.stdout.strip()
