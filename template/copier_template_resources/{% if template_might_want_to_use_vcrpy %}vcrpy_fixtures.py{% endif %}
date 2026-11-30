@@ -2,10 +2,12 @@ import difflib
 import logging
 import os
 import traceback
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from vcr import matchers as _vcr_matchers
+from vcr.cassette import Cassette
 from vcr.config import VCR
 from vcr.request import Request as VCRRequest
 from vcr.util import read_body as _vcr_read_body
@@ -37,6 +39,21 @@ def vcr_config() -> dict[str, list[str]]:
     if len(ALLOWED_HOSTS) > 0:
         cfg["allowed_hosts"] = ALLOWED_HOSTS
     return cfg
+
+
+@pytest.fixture(autouse=True)
+def fail_on_unplayed_cassette_interactions(vcr: Cassette | None) -> Iterator[None]:
+    # Neither vcrpy nor pytest-recording can fail a test whose cassette holds interactions it never replayed, so a test that stops making a recorded request (e.g. now answers from a cache) would still pass.
+    # Requesting pytest-recording's `vcr` fixture keeps the cassette open until after this teardown runs.
+    yield
+    if vcr is None or not vcr.write_protected:  # no cassette, or one being recorded (record_mode new_episodes or all, or once on a new cassette file): only a replay-only cassette must be fully played
+        return
+    num_recorded = len(vcr)
+    num_unplayed = num_recorded - len(vcr.play_counts)
+    assert vcr.all_played, (
+        f"{num_unplayed} of {num_recorded} recorded interactions in cassette {vcr._path} were never replayed. "  # noqa: SLF001 # vcrpy exposes no public accessor for the cassette's path
+        "Re-record the cassette if the test no longer makes those requests."
+    )
 
 
 def _read_body_as_str(request: VCRRequest) -> str:
