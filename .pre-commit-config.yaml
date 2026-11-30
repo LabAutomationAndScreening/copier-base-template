@@ -299,6 +299,16 @@ repos:
         entry: '^\s*(async\s+)?def test_(_|\w*[^_]_(Then|When)_)'
         language: pygrep
         files: (^|/)test_[^/]*\.py$
+      - id: no-mock-assert-with-only-any
+        name: "use assert_called_once() instead of asserting a mock call whose arguments are all ANY, or add `# lint-ignore: no-mock-assert-with-only-any # <reason>` to the call"
+        # A call asserted with nothing but positional ANYs checks only how many arguments were passed, which reads as a
+        # value check that isn't there. When the argument count is what the test is about, the suppression comment can go
+        # on any line of the call, and must be followed by its reason as a separate `# <reason>` comment. Other comments
+        # inside the call don't stop the check.
+        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?![ \t]*lint-ignore:[ \t]*no-mock-assert-with-only-any[ \t]*#[^\n]*\w)[^\n]*)*(?:(?:\w+\.)*ANY\b(?:\s|#(?![ \t]*lint-ignore:[ \t]*no-mock-assert-with-only-any[ \t]*#[^\n]*\w)[^\n]*)*(?:,(?:\s|#(?![ \t]*lint-ignore:[ \t]*no-mock-assert-with-only-any[ \t]*#[^\n]*\w)[^\n]*)*)?)+\)(?![^\n]*#[ \t]*lint-ignore:[ \t]*no-mock-assert-with-only-any[ \t]*#[^\n]*\w)'
+        language: pygrep
+        args: [--multiline]
+        types: [python]
 
   - repo: local
     hooks:
