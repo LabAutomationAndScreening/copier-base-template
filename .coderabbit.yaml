@@ -41,3 +41,5 @@ reviews:
       enabled: false # if we wanted AI to fix review comments, it would be via CLI, not in the GitHub interface
     resolve_merge_conflict:
       enabled: false # if we wanted AI to resolve merge conflicts, it would be via CLI, not in the GitHub interface
+    simplify:
+      enabled: false # already CodeRabbit's default, but stated so a change to that default can't turn it on; if we wanted AI to simplify code, it would be via CLI, not in the GitHub interface
