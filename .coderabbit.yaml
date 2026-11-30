@@ -37,3 +37,5 @@ reviews:
       enabled: false # Quis custodiet ipsos custodes? not something we want AI doing, especially not via the GitHub interface
     fix_ci:
       enabled: false # if we wanted AI to fix CI failures, it would be via CLI, not in the GitHub interface
+    autofix:
+      enabled: false # if we wanted AI to fix review comments, it would be via CLI, not in the GitHub interface
