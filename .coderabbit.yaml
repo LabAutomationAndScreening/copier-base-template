@@ -46,3 +46,10 @@ reviews:
 issue_enrichment:
   planning:
     enabled: false # implementation plans come from our own planning tools, not from CodeRabbit in the GitHub interface
+chat:
+  integrations:
+    # issues come from our own planning tools; the default `auto` only turns these off in public repos
+    jira:
+      usage: disabled
+    linear:
+      usage: disabled
