@@ -43,6 +43,7 @@ def vcr_config() -> dict[str, list[str]]:
 
 
 _TEST_BODY_RETURNED = pytest.StashKey[bool]()
+_CASSETTE_CHECK_REGISTERED = pytest.StashKey[bool]()
 
 
 @pytest.hookimpl(wrapper=True)
@@ -75,7 +76,10 @@ def pytest_fixture_setup(fixturedef: pytest.FixtureDef[object], request: pytest.
     # Registered on pytest-recording's `vcr` fixture right after it opens the cassette, the check runs just before the cassette closes: pytest runs a fixture's finalizers last-in-first-out, and every fixture that requests `vcr` registers its own teardown there later, so the requests all those fixtures make in their teardown have replayed by then.
     fixture_value = yield
     if fixturedef.argname == "vcr" and isinstance(fixture_value, Cassette) and isinstance(request.node, pytest.Item):
-        fixturedef.addfinalizer(functools.partial(_fail_if_cassette_not_fully_played, request.node, fixture_value))
+        # Only on the first `vcr` fixture to finish setting up, pytest-recording's own: a project's `vcr` override that requests it is set up after it, so the override's teardown (which may still replay requests) runs before this finalizer.
+        if not request.node.stash.get(_CASSETTE_CHECK_REGISTERED, False):
+            request.node.stash[_CASSETTE_CHECK_REGISTERED] = True
+            fixturedef.addfinalizer(functools.partial(_fail_if_cassette_not_fully_played, request.node, fixture_value))
     return fixture_value
 
 
