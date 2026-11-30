@@ -305,7 +305,7 @@ repos:
         # value check that isn't there. When the argument count is what the test is about, the suppression comment can go
         # on any line of the call, and must be followed by its reason as a separate `# <reason>` comment, spaced exactly as
         # in the hook's name since no formatter normalizes it. Other comments inside the call don't stop the check.
-        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))'
+        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*\n)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*\n)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))[^\n]*\n)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # \S(?=[^\n]*\w))'
         language: pygrep
         args: [--multiline]
         types: [python]
