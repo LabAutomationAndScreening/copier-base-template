@@ -39,3 +39,5 @@ reviews:
       enabled: false # if we wanted AI to fix CI failures, it would be via CLI, not in the GitHub interface
     autofix:
       enabled: false # if we wanted AI to fix review comments, it would be via CLI, not in the GitHub interface
+    resolve_merge_conflict:
+      enabled: false # if we wanted AI to resolve merge conflicts, it would be via CLI, not in the GitHub interface
