@@ -47,6 +47,7 @@ issue_enrichment:
   planning:
     enabled: false # implementation plans come from our own planning tools, not from CodeRabbit in the GitHub interface
 chat:
+  art: false # same as poem and in_progress_fortune: decoration that only adds noise to the conversation
   integrations:
     # issues come from our own planning tools; the default `auto` only turns these off in public repos
     jira:
