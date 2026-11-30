@@ -52,7 +52,7 @@ def fail_on_unplayed_cassette_interactions(vcr: Cassette | None) -> Iterator[Non
     num_recorded = len(vcr)
     num_unplayed = num_recorded - len(vcr.play_counts)
     assert vcr.all_played, (
-        f"{num_unplayed} of {num_recorded} recorded interactions in cassette {vcr._path} were never replayed. "  # noqa: SLF001 # vcrpy exposes no public accessor for the cassette's path
+        f"{num_unplayed} of {num_recorded} recorded interactions in cassette {vcr._path} were never replayed. "  # noqa: SLF001 # pyrefly: ignore[unknown-attribute-access] # vcrpy exposes no public accessor for the cassette's path, and leaves _path unannotated
         "Re-record the cassette if the test no longer makes those requests."
     )
 
