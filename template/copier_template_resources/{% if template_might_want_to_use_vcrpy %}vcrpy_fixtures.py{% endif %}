@@ -2,7 +2,7 @@ import difflib
 import logging
 import os
 import traceback
-from collections.abc import Generator
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -42,7 +42,7 @@ def vcr_config() -> dict[str, list[str]]:
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_call(item: pytest.Item) -> Generator[None, None, None]:
+def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
     # Neither vcrpy nor pytest-recording can fail a test whose cassette holds interactions it never replayed, so a test that stops making a recorded request (e.g. now answers from a cache) would still pass.
     # Wrapping the test call means the check runs only after the test body returned: a test that failed, or skipped at runtime, raises out of the yield first.
     yield
