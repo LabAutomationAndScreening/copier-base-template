@@ -41,24 +41,35 @@ def vcr_config() -> dict[str, list[str]]:
     return cfg
 
 
+_TEST_BODY_RETURNED = pytest.StashKey[bool]()
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
-    # Neither vcrpy nor pytest-recording can fail a test whose cassette holds interactions it never replayed, so a test that stops making a recorded request (e.g. now answers from a cache) would still pass.
-    # Wrapping the test call means the check runs only after the test body returned: a test that failed, or skipped at runtime, raises out of the yield first.
+    # Wrapping the test call means the line after the yield runs only when the test body returned: a test that failed, or skipped at runtime, raises out of the yield first.
     yield
-    if not isinstance(item, pytest.Function):
+    item.stash[_TEST_BODY_RETURNED] = True
+
+
+@pytest.fixture(autouse=True)
+def fail_on_unplayed_cassette_interactions(request: pytest.FixtureRequest, vcr: Cassette | None) -> Iterator[None]:
+    # Neither vcrpy nor pytest-recording can fail a test whose cassette holds interactions it never replayed, so a test that stops making a recorded request (e.g. now answers from a cache) would still pass. Requested upstream in https://github.com/kiwicom/pytest-recording/issues/235
+    # Requesting pytest-recording's `vcr` fixture means this teardown runs after the test's own fixtures have torn down (so requests they make in teardown are replayed by then) and before the cassette closes.
+    yield
+    # The test failed or skipped at runtime, so it never made all its requests.
+    if not request.node.stash.get(_TEST_BODY_RETURNED, False):
         return
-    # pytest-recording's autouse `vcr` fixture: the test's open cassette, or None without a vcr marker.
-    cassette = item.funcargs.get("vcr")
     # No cassette, or one being recorded (record_mode new_episodes or all, or once on a new cassette file): only a replay-only cassette must be fully played.
-    if not isinstance(cassette, Cassette) or not cassette.write_protected:
+    if vcr is None or not vcr.write_protected:
         return
-    num_recorded = len(cassette)
-    num_unplayed = num_recorded - len(cassette.play_counts)
-    assert cassette.all_played, (
-        f"{num_unplayed} of {num_recorded} recorded interactions in cassette {cassette._path} were never replayed. "  # noqa: SLF001 # pyrefly: ignore[unknown-attribute-access] # vcrpy exposes no public accessor for the cassette's path, and leaves _path unannotated
-        "Re-record the cassette if the test no longer makes those requests."
-    )
+    if not vcr.all_played:
+        num_recorded = len(vcr)
+        num_unplayed = num_recorded - len(vcr.play_counts)
+        pytest.fail(
+            f"{num_unplayed} of {num_recorded} recorded interactions in cassette {vcr._path} were never replayed. "  # noqa: SLF001 # pyrefly: ignore[unknown-attribute-access] # vcrpy exposes no public accessor for the cassette's path, and leaves _path unannotated
+            "Re-record the cassette if the test no longer makes those requests.",
+            pytrace=False,
+        )
 
 
 def _read_body_as_str(request: VCRRequest) -> str:
