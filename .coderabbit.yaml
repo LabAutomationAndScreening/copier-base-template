@@ -29,6 +29,8 @@ reviews:
   in_progress_fortune: false
   # the commit status is driven by our repository config and required checks, we don't want CodeRabbit messing with it
   commit_status: false
+  # already CodeRabbit's default, but stated so nobody turns it off to match commit_status: the backport-copier-change skill reads the `CodeRabbit` check run on a PR's head to tell whether that head was reviewed
+  review_progress: true
   auto_review:
     # a main purpose of opening a draft PR might be to get CodeRabbit feedback early
     drafts: true
