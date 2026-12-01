@@ -475,6 +475,15 @@ def _install_claude_packages(checkout: Path) -> bool:
     return True
 
 
+def _behind_default(*, checkout: Path, default: str) -> int:
+    """Count the commits on origin's default branch, as last fetched, that the checkout's HEAD doesn't have.
+
+    A branch that already existed (resumed by `checkout`, such as one a change was piloted on before its backport)
+    can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
+    """
+    return int(_git("rev-list", "--count", f"HEAD..origin/{default}", cwd=checkout).strip())
+
+
 def _add_worktree(*, source: Path, path: Path, branch: str, default: str) -> None:
     if path.exists():
         raise FailError(f"{path} already exists; reuse it or pick another --path")
@@ -520,6 +529,7 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         "branch": a.branch,
         "default_branch": default,
         "head": _git("rev-parse", "HEAD", cwd=path).strip(),
+        "behind_default": _behind_default(checkout=path, default=default),
         "installed_claude_packages": _install_claude_packages(path),
         "hooks": _set_up_hooks(path),
     }
@@ -682,7 +692,12 @@ def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
         raise FailError(f"refusing to push the default branch {branch}")
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
-    return {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
+    _ = _git("fetch", "--quiet", "origin", default, cwd=checkout)
+    return {
+        "branch": branch,
+        "sha": _git("rev-parse", "HEAD", cwd=checkout).strip(),
+        "behind_default": _behind_default(checkout=checkout, default=default),
+    }
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:

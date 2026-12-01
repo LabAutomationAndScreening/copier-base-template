@@ -32,11 +32,11 @@ of this skill); every verb takes the checkout or repo it acts on as a flag.
 ```bash
 $BP chain <file> [--layer OWNER/NAME] --out <chain.json>   # layer + every repo below it, with visibility
 $BP consumers --template OWNER/NAME  # repos generated from it, templates and projects, most recently merged first
-$BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, clean check, then the branch: local, else origin's, else new
+$BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, clean check, then the branch: local, else origin's, else new; behind_default
 $BP checkout --branch B --path P --worktree-of <origin checkout>   # the originating repo: a new worktree
 $BP behind --checkout P [--parent-checkout P2]   # `_commit` against the parent template's newest tag
 $BP behind --repo OWNER/NAME         # the same, read from its default branch: no checkout needed
-$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA
+$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default
 $BP net-diff --checkout P --base SHA  # net change since SHA, the commit before a copier pull; only_commit_changed for re-pins
 $BP ci --repo OWNER/NAME --sha SHA  # wait for every CI run on that commit (the repo's wait-for-ci task); on a failure, which jobs need a fix
 $BP scan --chain <chain.json> --repo R --file F   # private repo names F would leak into public R
@@ -220,10 +220,14 @@ $BP checkout --branch <branch> --path <scratchpad>/backport/<name> --worktree-of
 
 Checkouts go under `backport/` in your scratchpad (without one, a new directory outside every
 repo): never a clone someone already works in, never inside another repo. The originating repo
-gets a worktree off its fresh default branch. Track each repo's checkout path, commits, CI run,
-PR and tag in bd, each note written after the verb's JSON confirms the step, never before it. A
-later session reruns `checkout` with the same branch and a path in its own scratchpad, which
-resumes the pushed branch (see Resuming).
+gets a worktree off its fresh default branch. That holds only for a new branch: `checkout`
+resumes a branch that already exists, locally or on origin (such as one the change was piloted
+on), as it is. Its `behind_default` counts the commits the branch lacks from its default branch:
+when it is above 0, run `update-branch` on that checkout (with `--chain`) before anything else,
+so the pulls and their CI land on today's default branch. Track each repo's checkout path,
+commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
+never before it. A later session reruns `checkout` with the same branch and a path in its own
+scratchpad, which resumes the pushed branch (see Resuming).
 
 ### Step 4: Make the change in the layer
 
@@ -288,7 +292,10 @@ For each next repo in the chain file's order, each pulling its own parent templa
    A child template's own edit to its rendered files gets Step 4's proof before its commit:
    render with `--vcs-ref HEAD` (without it, copier renders the last tag, not the edit) and
    check the rendered files.
-5. `push`, `ci`. Green means the next repo can pull this repo's new SHA.
+5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. When `push` reports
+   `behind_default` above 0, the default branch moved during the backport: run `update-branch`
+   (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
+   repo pulls.
 
 A repo's steps 1-4 need only its parent's push to be green, so while one sibling's CI runs,
 start the next sibling's pull. Hold the next sibling's push until the running CI is green: a
