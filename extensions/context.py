@@ -13,7 +13,7 @@ class ContextUpdater(ContextHook):
         self, context: dict[Any, Any]
     ) -> dict[Any, Any]:
         # These are duplicated in the install-ci-tooling.py script in this repository
-        context["uv_version"] = "0.13.4"
+        context["uv_version"] = "0.13.10"
         context["pre_commit_version"] = "==4.7.0"
         context["identify_version"] = "==2.6.20"
         context["prek_version"] = "==0.5.12"
