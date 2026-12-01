@@ -2019,6 +2019,25 @@ def _stage_resolved(*, checkout: Path, unmerged: list[str]) -> list[str]:
     return unmerged
 
 
+def _unexpected_unpushed(*, checkout: Path, branch: str, allowed: list[str]) -> list[str]:
+    """List the full SHAs of the branch's commits that aren't on origin yet, leaving out each one in `allowed`.
+
+    `allowed` names commits this skill itself just made and means to push, such as a re-pin the
+    pr-branch-up-to-date hook refused because the branch was behind: they go up together with the merge.
+    """
+    if not _has_ref(checkout=checkout, ref=f"origin/{branch}"):
+        return []
+    allowed_shas: set[str] = set()
+    for commit in allowed:
+        allowed_shas.add(_git("rev-parse", "--verify", f"{commit}^{{commit}}", cwd=checkout).strip())
+    unexpected: list[str] = []
+    for sha in _git("rev-list", "--reverse", f"origin/{branch}..HEAD", cwd=checkout).split():
+        if sha in allowed_shas:
+            continue
+        unexpected.append(sha)
+    return unexpected
+
+
 def cmd_update_branch(a: argparse.Namespace) -> dict[str, Any]:
     """Merge the default branch into a feature branch and push it, or finish a merge whose conflicts are resolved.
 
@@ -2044,13 +2063,12 @@ def cmd_update_branch(a: argparse.Namespace) -> dict[str, Any]:
         if dirty:
             raise FailError(f"{checkout} has uncommitted changes:\n" + "\n".join(dirty))
         _ = _git("fetch", "--quiet", "origin", cwd=checkout)
-        unpushed = ""
-        if _has_ref(checkout=checkout, ref=f"origin/{a.branch}"):
-            unpushed = _git("log", "--oneline", f"origin/{a.branch}..HEAD", cwd=checkout).strip()
-        if unpushed and not a.allow_unpushed:
+        unexpected = _unexpected_unpushed(checkout=checkout, branch=a.branch, allowed=a.allow_unpushed_commit)
+        if unexpected and not a.allow_unpushed:
+            listed = _git("log", "--oneline", "--no-walk", *unexpected, cwd=checkout).strip()
             raise FailError(
                 f"{a.branch} has commits that are not on GitHub yet, which this push would add to its PR; ask the user, "
-                f"then rerun with --allow-unpushed if they belong there:\n{unpushed}"
+                f"then rerun with --allow-unpushed if they belong there:\n{listed}"
             )
         res = _attempt(cmd=["git", "merge", "--no-edit", f"origin/{default}"], cwd=checkout)
         if res.returncode != 0:
@@ -2179,6 +2197,13 @@ def _add_checkout_verbs(add: AddVerb) -> None:
     ub.add_argument("--finish", action="store_true", help="commit and push a merge whose conflicts are resolved")
     ub.add_argument(
         "--allow-unpushed", action="store_true", help="push commits that were not on GitHub yet; only after asking"
+    )
+    ub.add_argument(
+        "--allow-unpushed-commit",
+        action="append",
+        default=[],
+        metavar="SHA",
+        help="push this one commit that is not on GitHub yet, which this skill made and means to push; repeatable",
     )
     ub.set_defaults(fn=cmd_update_branch)
     cl = add("cleanup")
