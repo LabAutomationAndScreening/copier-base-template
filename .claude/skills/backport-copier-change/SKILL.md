@@ -49,7 +49,7 @@ $BP status --chain F --branch B      # snapshot of every chain PR: head, CI, rev
 $BP merge-command --repo R --pr N --checkout P   # refuses while the branch is behind its base; else the commands that mark the PR ready and merge it (auto-merge where allowed), in order
 $BP tag --repo R --pr N              # wait for the merge (the repo's wait-for-ci task), then for the tag on the merge commit
 $BP delete-branch --repo R --branch B --checkout P --chain F --downstream D1 --downstream D2   # once every child is re-pinned; one --downstream per child
-$BP update-branch --checkout P --branch B --chain <chain.json> [--allow-unpushed-commit SHA ...] [--finish]   # merge the default branch in and push; conflicts list each file's branch commits, --finish stages the resolved files
+$BP update-branch --checkout P --branch B --chain <chain.json> [--finish]   # merge the default branch in and push; conflicts list each file's branch commits, --finish stages the resolved files
 $BP cleanup --worktree P             # remove a clean, fully pushed worktree
 ```
 
@@ -108,9 +108,6 @@ another repo's files from its checkout (Step 3) or a shallow clone in your scrat
 - **Commit what the hooks change** (a devcontainer hash, a lock file) with the edit that caused
   it.
 - **Never amend or force-push a pushed commit:** downstream repos pin pushed SHAs.
-- **When the `pr-branch-up-to-date` hook refuses a push,** merge the base in with
-  `update-branch` (with `--chain`) rather than the commands the hook prints, since it runs the
-  public-repo check before pushing; pass one `--allow-unpushed-commit <sha>` per refused commit.
 - **Never edit a downstream copy by hand,** nor any `.copier-answers.yml`: a downstream repo
   gets the change only through a copier pull.
 - **Public repositories:** in a public repo's commits, PR text and comments, never name, link
@@ -447,9 +444,8 @@ top, one level at a time:
    covers these pause comments. Pause each PR just before its own push rather than the whole
    level up front, so a plan change mid-stream leaves no paused PR to resume. Then `push`,
    `ci`. When the default branch moved while the PR was open, the `pr-branch-up-to-date` hook
-   refuses that push: run `update-branch` (with `--chain`) with `--allow-unpushed-commit
-   <the re-pin's sha>`, which pushes the merge and the re-pin together under the same pause,
-   and `ci` on its head. The pre-merge check's `ai-review` then reports `head_not_reviewed`,
+   refuses that push: merge the default branch in as it says, still under the pause, then
+   `push` and `ci`. The pre-merge check's `ai-review` then reports `head_not_reviewed`,
    which a `_commit`-only change, or one that only merges the default branch, passes as minor.
    A PR whose description tells the reviewer to skip it needs no pause: it reports `ignored`,
    re-pin or not.
