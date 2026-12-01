@@ -1,0 +1,351 @@
+from dataclasses import replace
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+import yaml
+from faker import Faker
+
+from .helpers import GITHUB_HOST
+from .helpers import HOOK_SCRIPT
+from .helpers import PROJECT_ROOT
+from .helpers import REMOTE_NAME
+from .helpers import FakeGh
+from .helpers import GitHubRepo
+from .helpers import Repos
+from .helpers import commit
+from .helpers import git
+from .helpers import make_fake_gh
+from .helpers import make_missing_gh
+from .helpers import make_repos
+from .helpers import move_base_on
+from .helpers import pull_request_entry
+from .helpers import repo_view_args
+from .helpers import respond_base_tip
+from .helpers import respond_parent
+from .helpers import respond_pull_requests
+from .helpers import run_hook
+
+_BRANCH_REF_PREFIX = "refs/heads/"
+
+
+def _random_branch_name() -> str:
+    return f"branch-{uuid4().hex[:12]}"
+
+
+def _random_github_repo(faker: Faker) -> GitHubRepo:
+    return GitHubRepo(owner=faker.user_name(), name=f"repo-{uuid4().hex[:8]}")
+
+
+def _hook_id() -> str:
+    """Return the id `.pre-commit-config.yaml` gives the hook that runs this script, which is what SKIP has to name."""
+    config = yaml.safe_load((PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    script = str(HOOK_SCRIPT.relative_to(PROJECT_ROOT))
+    ids = [hook["id"] for repo in config["repos"] for hook in repo["hooks"] if script in hook.get("entry", "")]
+    assert len(ids) == 1
+    hook_id = ids[0]
+    assert isinstance(hook_id, str)
+    return hook_id
+
+
+def _branch_ref(repos: Repos) -> str:
+    return f"{_BRANCH_REF_PREFIX}{repos.branch}"
+
+
+def _branch_tip(repos: Repos) -> str:
+    return git("rev-parse", "HEAD", cwd=repos.work)
+
+
+class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
+    @pytest.fixture(autouse=True)
+    def _setup(self, faker: Faker, tmp_path: Path):
+        self.repos: Repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
+        self.fake_gh: FakeGh = make_fake_gh(root=tmp_path)
+        self.github_repo = _random_github_repo(faker)
+        self.pr_number = faker.random_int(min=1, max=99999)
+        self.pr_url = f"https://{GITHUB_HOST}/{self.github_repo.slug}/pull/{self.pr_number}"
+        respond_parent(fake_gh=self.fake_gh, repo=self.github_repo, parent=None)
+        respond_pull_requests(
+            fake_gh=self.fake_gh,
+            repo=self.github_repo,
+            branch=self.repos.branch,
+            entries=[
+                pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo)
+            ],
+        )
+
+    def test_When_its_base_moved_on__Then_the_push_is_refused_naming_the_pull_request(self):
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+        assert (
+            f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge {REMOTE_NAME}/{self.repos.base}" in result.stderr
+        )
+        assert f"SKIP={_hook_id()} git push" in result.stderr
+
+    @pytest.mark.parametrize(
+        "url_form",
+        [
+            pytest.param("scp-style-ssh", id="git@host:owner/name"),
+            pytest.param("ssh-url", id="ssh://git@host/owner/name"),
+        ],
+    )
+    def test_When_its_base_moved_on_and_the_remote_uses_an_ssh_url__Then_the_push_is_refused_naming_the_pull_request(
+        self, url_form: str
+    ):
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=replace(self.github_repo, url_form=url_form),
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+
+    def test_When_the_pushed_commit_has_merged_its_moved_on_base__Then_the_push_goes_through(self):
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+        _ = git("fetch", REMOTE_NAME, cwd=self.repos.work)
+        _ = git("merge", "--no-edit", f"{REMOTE_NAME}/{self.repos.base}", cwd=self.repos.work)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 0, result.stderr
+
+
+class TestGivenTheBranchHasNoOpenPullRequest:
+    def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
+        repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
+        fake_gh = make_fake_gh(root=tmp_path)
+        github_repo = _random_github_repo(faker)
+        respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
+        respond_pull_requests(fake_gh=fake_gh, repo=github_repo, branch=repos.branch, entries=[])
+        _ = move_base_on(repos)
+
+        result = run_hook(
+            repos=repos,
+            fake_gh=fake_gh,
+            pushed_to=github_repo,
+            commit_pushed=_branch_tip(repos),
+            remote_ref=_branch_ref(repos),
+        )
+
+        assert result.returncode == 0, result.stderr
+
+
+class TestGivenOnlyASameNamedBranchInAnotherRepoHasAnOpenPullRequest:
+    def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
+        repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
+        fake_gh = make_fake_gh(root=tmp_path)
+        github_repo = _random_github_repo(faker)
+        respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
+        respond_pull_requests(
+            fake_gh=fake_gh,
+            repo=github_repo,
+            branch=repos.branch,
+            entries=[
+                pull_request_entry(
+                    number=faker.random_int(min=1, max=99999),
+                    url=faker.url(),
+                    base=repos.base,
+                    head=_random_github_repo(faker),
+                )
+            ],
+        )
+        moved_tip = move_base_on(repos)
+        respond_base_tip(fake_gh=fake_gh, repo=github_repo, base=repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=repos,
+            fake_gh=fake_gh,
+            pushed_to=github_repo,
+            commit_pushed=_branch_tip(repos),
+            remote_ref=_branch_ref(repos),
+        )
+
+        assert result.returncode == 0, result.stderr
+
+
+class TestGivenTheBranchIsPushedToAForkWithAnOpenPullRequestInItsParent:
+    @pytest.fixture(autouse=True)
+    def _setup(self, faker: Faker, tmp_path: Path):
+        self.repos: Repos = make_repos(
+            root=tmp_path, base=_random_branch_name(), branch=_random_branch_name(), fork=True
+        )
+        self.fake_gh: FakeGh = make_fake_gh(root=tmp_path)
+        self.fork = _random_github_repo(faker)
+        self.parent = _random_github_repo(faker)
+        self.pr_number = faker.random_int(min=1, max=99999)
+        self.pr_url = f"https://{GITHUB_HOST}/{self.parent.slug}/pull/{self.pr_number}"
+        respond_parent(fake_gh=self.fake_gh, repo=self.fork, parent=self.parent)
+        respond_pull_requests(fake_gh=self.fake_gh, repo=self.fork, branch=self.repos.branch, entries=[])
+        respond_pull_requests(
+            fake_gh=self.fake_gh,
+            repo=self.parent,
+            branch=self.repos.branch,
+            entries=[pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.fork)],
+        )
+
+    def test_When_the_parent_s_base_moved_on_but_the_fork_s_did_not__Then_the_push_is_refused_naming_the_pull_request(
+        self,
+    ):
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.parent, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.fork,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+        assert f"git fetch {self.parent.url} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
+
+
+class TestGivenGhCannotAnswer:
+    @pytest.fixture(autouse=True)
+    def _setup(self, faker: Faker, tmp_path: Path):
+        self.faker = faker
+        self.repos: Repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
+        self.fake_gh: FakeGh = make_fake_gh(root=tmp_path)
+        self.github_repo = _random_github_repo(faker)
+
+    def test_When_gh_is_not_installed__Then_the_push_is_refused_saying_to_install_it_and_log_in(self, tmp_path: Path):
+        missing = tmp_path / "missing"
+        missing.mkdir()
+        missing_gh = make_missing_gh(root=missing)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=missing_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert "https://cli.github.com" in result.stderr
+        assert "gh auth login" in result.stderr
+        assert f"SKIP={_hook_id()} git push" in result.stderr
+
+    def test_When_gh_is_not_logged_in__Then_the_push_is_refused_saying_to_log_in(self):
+        self.fake_gh.respond(args=repo_view_args(self.github_repo), stderr=self.faker.sentence(), exit_code=1)
+        self.fake_gh.respond(args=["auth", "status", "--hostname", GITHUB_HOST], exit_code=1)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"gh auth login --hostname {GITHUB_HOST}" in result.stderr
+
+    def test_When_a_gh_call_fails_while_logged_in__Then_the_push_is_refused_with_gh_s_error(self):
+        gh_error = self.faker.sentence()
+        self.fake_gh.respond(args=repo_view_args(self.github_repo), stderr=gh_error, exit_code=1)
+        self.fake_gh.respond(args=["auth", "status", "--hostname", GITHUB_HOST])
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert gh_error in result.stderr
+
+    def test_When_pushing_a_tag__Then_the_push_goes_through_without_asking_gh(self):
+        tag = f"v{self.faker.random_int(min=0, max=99)}.{self.faker.random_int(min=0, max=99)}"
+        tagged_commit = commit(repo=self.repos.work, message="tagged")
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=tagged_commit,
+            remote_ref=f"refs/tags/{tag}",
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert self.fake_gh.calls() == []
+
+    def test_When_the_push_has_no_commit_on_the_remote_to_compare_with__Then_the_push_goes_through_without_asking_gh(
+        self,
+    ):
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=None,
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert self.fake_gh.calls() == []
+
+    def test_When_the_push_remote_is_not_on_github__Then_the_push_is_refused_naming_its_url(self):
+        local_remote = replace(self.github_repo, url_form="local-path")
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=local_remote,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert local_remote.url in result.stderr
+
+
+class TestGivenOnlyAPullRequestFromADeletedForkHasTheSameBranchName:
+    def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
+        repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
+        fake_gh = make_fake_gh(root=tmp_path)
+        github_repo = _random_github_repo(faker)
+        respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
+        deleted_fork_entry = pull_request_entry(
+            number=faker.random_int(min=1, max=99999), url=faker.url(), base=repos.base, head=None
+        )
+        respond_pull_requests(fake_gh=fake_gh, repo=github_repo, branch=repos.branch, entries=[deleted_fork_entry])
+        moved_tip = move_base_on(repos)
+        respond_base_tip(fake_gh=fake_gh, repo=github_repo, base=repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=repos,
+            fake_gh=fake_gh,
+            pushed_to=github_repo,
+            commit_pushed=_branch_tip(repos),
+            remote_ref=_branch_ref(repos),
+        )
+
+        assert result.returncode == 0, result.stderr
