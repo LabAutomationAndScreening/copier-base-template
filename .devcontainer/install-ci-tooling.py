@@ -10,12 +10,12 @@ from pathlib import Path
 
 UV_VERSION = "0.13.4"
 PNPM_VERSION = "12.9.1"
-COPIER_VERSION = "==9.18.2"
-COPIER_TEMPLATE_EXTENSIONS_VERSION = "==0.3.3"
-PRE_COMMIT_VERSION = "==4.6.2"
+COPIER_VERSION = "==9.19.1"
+COPIER_TEMPLATE_EXTENSIONS_VERSION = "==0.3.4"
+PRE_COMMIT_VERSION = "==4.7.0"
 # identify decides which files each pre-commit hook runs on, so a floating version silently changes what CI checks
 IDENTIFY_VERSION = "==2.6.20"
-PREK_VERSION = "==0.5.5"
+PREK_VERSION = "==0.5.12"
 TASK_VERSION = "==3.53.1"
 BIOME_VERSION = "2.5.15"
 DOWNLOAD_TIMEOUT_SECONDS = 90
