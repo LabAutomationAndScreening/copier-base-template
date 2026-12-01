@@ -13,16 +13,16 @@ class ContextUpdater(ContextHook):
         self, context: dict[Any, Any]
     ) -> dict[Any, Any]:
         # These are duplicated in the install-ci-tooling.py script in this repository
-        context["uv_version"] = "0.13.4"
-        context["pre_commit_version"] = "==4.6.2"
+        context["uv_version"] = "0.13.10"
+        context["pre_commit_version"] = "==4.7.0"
         context["identify_version"] = "==2.6.20"
-        context["prek_version"] = "==0.5.5"
+        context["prek_version"] = "==0.5.12"
         context["pnpm_version"] = "12.9.1"
         context["task_version"] = "==3.53.1"
         context["biome_version"] = "2.5.15"
         # These also in pyproject.toml and the install-ci-tooling.py script in this repository
-        context["copier_version"] = "==9.18.2"
-        context["copier_template_extensions_version"] = "==0.3.3"
+        context["copier_version"] = "==9.19.1"
+        context["copier_template_extensions_version"] = "==0.3.4"
         #######
         # These two move in lockstep, and are consumed from separate files in this repository (.devcontainer/docker-compose.yml and
         # .devcontainer/on-create-command.sh). The dolt image must be the one the pinned beads release tests against,
@@ -31,14 +31,14 @@ class ContextUpdater(ContextHook):
         context["dolt_image_version"] = "2.1.0"
         #######
         # These are duplicated in the pyproject.toml of this repository
-        context["pytest_version"] = ">=9.1.1"
-        context["pytest_randomly_version"] = ">=5.0.0"
+        context["pytest_version"] = ">=9.2.0"
+        context["pytest_randomly_version"] = ">=5.1.0"
         context["pytest_cov_version"] = ">=7.1.0"
-        context["mutmut_version"] = ">=3.8.0"
+        context["mutmut_version"] = ">=3.9.0"
         # Pinned exactly so CI runs of the copier templates don't pick up unanticipated pyrefly releases: projects rendered
         # on the fly in CI have no committed lock file to hold the version still.
         context["pyrefly_version"] = "==1.4.0"
-        context["python_faker_version"] = ">=40.41.0"
+        context["python_faker_version"] = ">=40.63.0"
         #######
         context["sphinx_version"] = "9.0.4"
         context["pulumi_version"] = ">=3.265.0"
@@ -49,29 +49,29 @@ class ContextUpdater(ContextHook):
         context["pulumi_okta_version"] = ">=6.6.0"
         context["boto3_version"] = ">=1.43.88"
         context["ephemeral_pulumi_deploy_version"] = ">=0.0.8"
-        context["pydantic_version"] = ">=2.13.5"
+        context["pydantic_version"] = ">=2.14.4"
         context["typing_extensions_version"] = ">=4.16.0"
         context["pyinstaller_version"] = ">=6.22.3"
         context["setuptools_version"] = "80.7.1"
         context["strawberry_graphql_version"] = (
             "==0.298.0"  # problems with strawberry pydantic in later versions...lost the context for exactly why...it was figured out a while ago, but has to do with being able to override resolvers and have the schema still keep the desired nullability
         )
-        context["fastapi_version"] = ">=0.142.2"
+        context["fastapi_version"] = ">=0.165.0"
         context["fastapi_offline_version"] = ">=1.7.7"
-        context["starlette_version"] = ">=1.7.0"
-        context["uvicorn_version"] = ">=0.54.0"
+        context["starlette_version"] = ">=1.10.0"
+        context["uvicorn_version"] = ">=0.55.0"
         context["lab_auto_pulumi_version"] = ">=0.7.0"
         context["ariadne_codegen_version"] = ">=0.18.0"
-        context["pytest_mock_version"] = ">=3.16.0"
-        context["uuid_utils_version"] = ">=1.0.0"
-        context["syrupy_version"] = ">=6.1.1"
+        context["pytest_mock_version"] = ">=3.17.0"
+        context["uuid_utils_version"] = ">=1.3.0"
+        context["syrupy_version"] = ">=7.0.3"
         context["structlog_version"] = ">=26.1.0"
-        context["httpx_version"] = ">=0.28.1"
-        context["httpx2_version"] = ">=2.13.0"
+        context["httpx_version"] = ">=0.29.0"
+        context["httpx2_version"] = ">=2.16.2"
         context["python_kiota_bundle_version"] = ">=1.14.1"
-        context["vcrpy_version"] = ">=8.3.0"
-        context["pytest_recording_version"] = ">=0.14.0"
-        context["pytest_asyncio_version"] = ">=1.4.0"
+        context["vcrpy_version"] = ">=9.4.2"
+        context["pytest_recording_version"] = ">=0.15.0"
+        context["pytest_asyncio_version"] = ">=1.5.0"
         context["pytest_timeout_version"] = ">=2.4.0"
         context["pytest_reserial_version"] = ">=0.6.1"
         #######
