@@ -452,6 +452,30 @@ class TestGivenTheBranchIsPushedToAForkWithAnOpenPullRequestInItsParent:
         assert f"#{self.pr_number}" in result.stderr
         assert f"git fetch {self.parent.url} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
 
+    def test_When_an_orphan_history_is_pushed_over_it_through_a_remote_that_fetches_from_the_parent__Then_the_push_is_refused_naming_the_pull_request(
+        self,
+    ):
+        # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, and only the fork, where the push goes, has the
+        # branch
+        _ = git("remote", "set-url", REMOTE_NAME, str(self.repos.upstream), cwd=self.repos.work)
+        _ = git("remote", "set-url", "--push", REMOTE_NAME, str(self.repos.pushed_to), cwd=self.repos.work)
+        _ = git("switch", "--orphan", _random_branch_name(), cwd=self.repos.work)
+        _ = commit(repo=self.repos.work, message="orphan")
+        _ = git("branch", "--move", "--force", self.repos.branch, cwd=self.repos.work)
+        base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.parent, base=self.repos.base, sha=base_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.fork,
+            commit_pushed=None,
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+
 
 class TestGivenGhCannotAnswer:
     @pytest.fixture(autouse=True)

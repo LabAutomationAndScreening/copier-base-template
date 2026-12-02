@@ -255,7 +255,9 @@ def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> st
 
 
 def _remote_has_branch(remote_ref: str) -> bool:
-    remote = os.environ["PRE_COMMIT_REMOTE_NAME"]
+    # the URL the push goes to: a remote's name would query its fetch URL, which may be another repo (an upstream it
+    # fetches from, while it pushes to a fork)
+    remote = os.environ["PRE_COMMIT_REMOTE_URL"]
     listed = subprocess.run(  # noqa: S603 # git, with every value as a separate argument
         ["git", "ls-remote", "--exit-code", remote, remote_ref],  # noqa: S607 # whichever git is on PATH
         capture_output=True,

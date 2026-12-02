@@ -185,10 +185,14 @@ def run_hook(  # noqa: PLR0913 # one argument per value pre-commit hands a pre-p
 ) -> subprocess.CompletedProcess[str]:
     """Run the hook script the way pre-commit's pre-push stage does: in the pushing clone, with its PRE_COMMIT_ vars.
 
-    The remote URL names `pushed_to` on GitHub; `fake_gh` answers for GitHub, and git reads only the local clones.
+    The remote URL names `pushed_to` on GitHub; `fake_gh` answers for GitHub, and git reads only the local clones,
+    with that URL mapped to `repos.pushed_to` for any git command that reaches it.
     `local_ref` is the local ref being pushed, by default the one `remote_ref` names, as a plain `git push` has it.
     """
     env = _GIT_ENV | {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{repos.pushed_to}.insteadOf",
+        "GIT_CONFIG_VALUE_0": pushed_to.url,
         "PATH": fake_gh.path,
         "FAKE_GH_DIR": str(fake_gh.state_dir),
         "PRE_COMMIT_REMOTE_NAME": REMOTE_NAME,
