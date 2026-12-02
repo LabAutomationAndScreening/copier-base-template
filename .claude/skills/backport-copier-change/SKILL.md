@@ -226,7 +226,7 @@ on), as it is. Its `behind_default` counts the commits the branch lacks from its
 when it is above 0, run `update-branch` on that checkout (with `--chain`) before anything else,
 so the pulls and their CI land on today's default branch. When the branch already has an open PR,
 pause its AI reviewer first (`$BP pause`, as in Step 7.2), since the merge brings nothing of the
-PR's own to review. Track each repo's checkout path,
+PR's own to review, and settle any conflicts as in Step 7.1. Track each repo's checkout path,
 commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
 never before it. A later session reruns `checkout` with the same branch and a path in its own
 scratchpad, which resumes the pushed branch (see Resuming).
@@ -431,8 +431,12 @@ top, one level at a time:
    base it refuses, so first pause the PR's AI reviewer as for a re-pin (step 2), since a
    merge of the default branch brings nothing of the PR's own to review and `update-branch`
    pushes as soon as the merge is clean, then run `update-branch` on the checkout (with
-   `--chain`), `ci` on the new head, and the pre-merge check again. Run its `commands` in
-   order, each as its own command. Where the repo allows auto-merge (`auto_merge` in the
+   `--chain`). When it reports `conflicts` it has pushed nothing: resolve them as in Step 8.1,
+   and before `--finish` show the user each resolved file, how it was resolved and any behavior
+   it changes (Rules: Approval). When any resolution is not minor by Step 6.2, post the
+   reviewer's resume command (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the
+   reviewer sees the merge. Then `ci` on the new head, and the pre-merge check again. Run its
+   `commands` in order, each as its own command. Where the repo allows auto-merge (`auto_merge` in the
    output), the merge command turns it on, and GitHub merges once the required checks pass.
    If it fails, read `gh pr view N --repo R --json state,mergeStateStatus`: GitHub refuses to
    turn auto-merge on for a PR that has just become mergeable, so a PR still `OPEN` and `CLEAN`
@@ -456,10 +460,10 @@ top, one level at a time:
    covers these pause comments. Pause each PR just before its own push rather than the whole
    level up front, so a plan change mid-stream leaves no paused PR to resume. Then `push`,
    `ci`. When the default branch moved while the PR was open, the `pr-branch-up-to-date` hook
-   refuses that push: merge the default branch in as it says, still under the pause, then
-   `push` and `ci`. The pre-merge check's `ai-review` then reports `head_not_reviewed`,
-   which a `_commit`-only change passes as minor, and a merge of the default branch as Step 6.2
-   judges it.
+   refuses that push: merge the default branch in as it says, still under the pause, settle
+   any conflicts with the user as in step 1, then `push` and `ci`. The pre-merge check's
+   `ai-review` then reports `head_not_reviewed`, which a `_commit`-only change passes as minor,
+   and a merge of the default branch as Step 6.2 judges it.
    A PR whose description tells the reviewer to skip it needs no pause: it reports `ignored`,
    re-pin or not.
 3. **Delete a template's branch** once every child of it is re-pinned and pushed:
