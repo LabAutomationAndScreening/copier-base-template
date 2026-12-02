@@ -215,6 +215,36 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 0, result.stderr
 
+    def test_When_pushed_from_a_shallow_clone_that_cannot_see_the_base__Then_the_push_is_refused_saying_to_unshallow_it(
+        self, tmp_path: Path
+    ):
+        shallow = tmp_path / "shallow"
+        base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=base_tip)
+        _ = git(
+            "clone",
+            "--depth",
+            "1",
+            "--branch",
+            self.repos.branch,
+            f"file://{self.repos.pushed_to}",
+            str(shallow),
+            cwd=tmp_path,
+        )
+        pushed = commit(repo=shallow, message="on the shallow clone")
+
+        result = run_hook(
+            repos=replace(self.repos, work=shallow),
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=pushed,
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert "git fetch --unshallow" in result.stderr
+        assert f"SKIP={_hook_id()} git push" in result.stderr
+
 
 class TestGivenTheBranchHasNoOpenPullRequest:
     def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):

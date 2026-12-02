@@ -17,8 +17,9 @@ the merge don't also see.
 The pull requests are looked up in the repo being pushed to and, when it is a fork, in its parent, and only those
 whose head is the branch in the repo being pushed to count: a pull request from a same-named branch in someone else's
 fork is not this one. The base's tip is read from the pull request's own repo, so a fork's stale copy of the base
-doesn't hide that the branch is behind. Everything about GitHub goes through the GitHub CLI, which has to be installed
-and logged in: when it can't answer, the push is refused, so the check is never skipped silently.
+doesn't hide that the branch is behind. A shallow clone can't show whether the commit contains that tip, so its push
+is refused with a note to fetch the full history instead. Everything about GitHub goes through the GitHub CLI, which
+has to be installed and logged in: when it can't answer, the push is refused, so the check is never skipped silently.
 """
 
 import json
@@ -170,6 +171,20 @@ def _contains(*, commit: str, ancestor: str) -> bool:
     )
     if is_ancestor.returncode == 0:
         return True
+    # any other status, not only 1, means not contained: a failure is the ancestor missing from this clone, and a
+    # complete clone holds every ancestor of its own commits (a shallow clone doesn't, which _refusal tells apart)
+    return False
+
+
+def _is_shallow() -> bool:
+    shallow = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"],  # noqa: S607 # whichever git is on PATH
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    if shallow.stdout.strip() == "true":
+        return True
     return False
 
 
@@ -190,6 +205,18 @@ def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str
     )
 
 
+def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
+    return (
+        f"Refusing to push {target.branch}: this clone is shallow, so git can't tell whether it contains the tip of "
+        f"{pull_request.base}, the base of its open pull request #{pull_request.number}.\n"
+        "\n"
+        "To fix it, fetch the rest of the history and push again:\n"
+        f"    git fetch --unshallow {os.environ['PRE_COMMIT_REMOTE_NAME']}\n"
+        "    git push\n"
+        "\n" + SKIP_INSTRUCTIONS
+    )
+
+
 def _refusal() -> str | None:
     remote_ref = os.environ["PRE_COMMIT_REMOTE_BRANCH"]
     if not remote_ref.startswith(BRANCH_REF_PREFIX):
@@ -205,6 +232,8 @@ def _refusal() -> str | None:
         for pull_request in _open_pull_requests(target=target, owner=pushed_repo.owner, repo=repo):
             base_tip = _base_tip(target=target, pull_request=pull_request)
             if not _contains(commit=commit, ancestor=base_tip):
+                if _is_shallow():
+                    return _shallow_message(target=target, pull_request=pull_request)
                 return _behind_message(target=target, pull_request=pull_request)
     return None
 
