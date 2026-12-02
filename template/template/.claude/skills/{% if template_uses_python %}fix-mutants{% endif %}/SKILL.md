@@ -17,7 +17,7 @@ mutant is now killed.
 
 The deterministic mechanics (running mutmut, parsing its per-file `.meta`
 state, computing status, re-verifying a single mutant) live in the Python
-scripts beside this file. The model's job is the judgement: deciding which
+scripts beside this file. The model's job is the judgment: deciding which
 gap is worth closing and writing the right assertion.
 
 ## Prerequisites

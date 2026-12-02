@@ -96,7 +96,7 @@ the candidates:
 
 ## Scoring
 
-- **A flag is a hit only when its phrase is the labelled defect.** A flag on the same item for another reason
+- **A flag is a hit only when its phrase is the labeled defect.** A flag on the same item for another reason
   is unrelated and is counted apart.
 - **Attribute each hit** to the new line or to an existing sentence, from the guidance the reviewer quoted.
 - **Compare each case with the baseline**:
@@ -110,13 +110,13 @@ the candidates:
 
 - **Count unrelated flags per run.** They are where two identical runs differ, which makes them the noise
   floor. A candidate that draws far fewer of them than the baseline may be crowding out other guidance.
-- **Two runs that disagree on a labelled case** are reported as unstable. Do not average them.
+- **Two runs that disagree on a labeled case** are reported as unstable. Do not average them.
 
 ## What a result usually means
 
 | Result | Likely cause | Next move |
 |---|---|---|
-| The baseline flags a case labelled Clean | The label, more often than the guidance | Re-check the label with the user before reading anything into the arms |
+| The baseline flags a case labeled Clean | The label, more often than the guidance | Re-check the label with the user before reading anything into the arms |
 | The baseline already catches a class | An existing sentence covers it | Read which sentence. The new line need not repeat it, and must not weaken it |
 | A candidate loses a case the baseline caught | Its text grants an allowance the reviewer applied | Read the reviewer's reason, find the granting words, remove them |
 | A candidate flags a clean case | Its criterion is about something other than what the user ruled on | Rewrite the criterion, not the examples |

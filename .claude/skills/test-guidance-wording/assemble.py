@@ -46,7 +46,7 @@ _HEAD = (
 _AFTER_GUIDANCE = (
     "</guidance>\n"
     "\n"
-    "The files below are excerpts from larger files: imports, helpers and neighbouring code may be left out.\n"
+    "The files below are excerpts from larger files: imports, helpers and neighboring code may be left out.\n"
     "\n"
 )
 _REPLY_FORMAT = (

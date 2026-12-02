@@ -74,7 +74,7 @@ What a removal test turns on is whether anything else in the author's context al
 Build each scenario twice:
 
 - **Bare**: the request and the unit under test, with no code nearby that follows the convention.
-- **With neighbours**: the same request, plus the file the new code goes into, copied unedited, where the
+- **With neighbors**: the same request, plus the file the new code goes into, copied unedited, where the
   existing code follows the convention. This is what most real authors see.
 
 Run both arms on both versions, baseline first, even when the baseline's answer seems obvious. `run.py`
@@ -83,12 +83,12 @@ and not what changed.
 
 Read the two versions together. "Lost" means the removal arm wrote the defect where the baseline did not:
 
-| Bare | With neighbours | What the sentence does |
+| Bare | With neighbors | What the sentence does |
 |---|---|---|
 | Lost | Lost | Carries the convention on its own |
 | Lost | Kept | Covers the author who has nothing to copy, such as the first file of its kind |
 | Kept | Kept | Nothing these scenarios can show |
-| Kept | Lost | Unexpected: check that the neighbouring code follows the convention, then run again |
+| Kept | Lost | Unexpected: check that the neighboring code follows the convention, then run again |
 
 Whether the bare case is worth a sentence is the user's call, not the test's. Put beside it what else would
 catch the defect: a linter or type checker that fails the code costs a round trip, and a defect nothing checks
@@ -153,7 +153,7 @@ Say these in the report where they apply.
 
 - **A rule's effect on a defect the baseline never wrote.** No number of runs fixes that; only a better
   scenario does.
-- **Copying.** If no neighbouring code in the prompt carries the defect, the test says nothing about an author
+- **Copying.** If no neighboring code in the prompt carries the defect, the test says nothing about an author
   who imitates what is already in the file.
 - **Long sessions.** A real author has an hour of context behind it. A run has one message.
 - **Tools.** With tools off the author writes from pasted files and cannot explore, and a rules file scoped by

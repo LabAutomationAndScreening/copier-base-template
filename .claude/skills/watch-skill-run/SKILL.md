@@ -62,7 +62,7 @@ user named a skill, only the sessions whose first command is that skill.
   directory).
 - **Several**: write them to `/tmp/<repo name>-<skill>-watch-candidates.md` first (`<repo name>` the NAME in this repo's OWNER/NAME, `<skill>` the skill the user named, or `any`), one line each with what
   tells them apart (session ID, last write, working directory, command and args), then ask with one
-  AskUserQuestion: an option per candidate, labelled by those details. With more than four, give the four most
+  AskUserQuestion: an option per candidate, labeled by those details. With more than four, give the four most
   recent as options and point at the file for the rest, which the user picks with "Other".
 - **None**: the run may not have started yet. Ask whether to wait for it (then run `sessions` again) or stop.
 
