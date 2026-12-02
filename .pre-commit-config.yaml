@@ -39,7 +39,7 @@ repos:
     rev: 12ffd4a04b4893ab75db66a59aaad2d996c3e982  # frozen: v1
     hooks:
       - id: typos
-        args: [--write-changes, --force-exclude, --config, .config/_typos.toml]
+        args: [--force-exclude, --config, .config/_typos.toml]
         exclude: |
           (?x)^(
               .*\.min.js|
