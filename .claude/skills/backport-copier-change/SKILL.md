@@ -224,7 +224,9 @@ gets a worktree off its fresh default branch. That holds only for a new branch: 
 resumes a branch that already exists, locally or on origin (such as one the change was piloted
 on), as it is. Its `behind_default` counts the commits the branch lacks from its default branch:
 when it is above 0, run `update-branch` on that checkout (with `--chain`) before anything else,
-so the pulls and their CI land on today's default branch. Track each repo's checkout path,
+so the pulls and their CI land on today's default branch. When the branch already has an open PR,
+pause its AI reviewer first (`$BP pause`, as in Step 7.2), since the merge brings nothing of the
+PR's own to review. Track each repo's checkout path,
 commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
 never before it. A later session reruns `checkout` with the same branch and a path in its own
 scratchpad, which resumes the pushed branch (see Resuming).
@@ -295,7 +297,9 @@ For each next repo in the chain file's order, each pulling its own parent templa
 5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. When `push` reports
    `behind_default` above 0, the default branch moved during the backport: run `update-branch`
    (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
-   repo pulls.
+   repo pulls. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
+   instead: pause the PR's AI reviewer, merge the default branch in as the hook says, then `push`
+   and `ci`, as in Step 7.2.
 
 A repo's steps 1-4 need only its parent's push to be green, so while one sibling's CI runs,
 start the next sibling's pull. Hold the next sibling's push until the running CI is green: a
