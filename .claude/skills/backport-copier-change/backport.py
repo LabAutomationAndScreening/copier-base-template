@@ -484,6 +484,16 @@ def _behind_default(*, checkout: Path, default: str) -> int:
     return int(_git("rev-list", "--count", f"HEAD..origin/{default}", cwd=checkout).strip())
 
 
+def _fetch_default(*, checkout: Path, default: str) -> None:
+    """Fetch origin's default branch into origin/<default>, whatever the checkout's fetch mapping says.
+
+    A plain `git fetch origin`, or a fetch of the branch by name, updates origin/<default> only when
+    `remote.origin.fetch` maps it. A clone made with --single-branch, or one whose mapping was narrowed later, doesn't,
+    which would leave behind_default and the base of a new branch on an old commit, or without origin/<default> at all.
+    """
+    _ = _git("fetch", "--quiet", "origin", f"+refs/heads/{default}:refs/remotes/origin/{default}", cwd=checkout)
+
+
 def _add_worktree(*, source: Path, path: Path, branch: str, default: str) -> None:
     if path.exists():
         raise FailError(f"{path} already exists; reuse it or pick another --path")
@@ -504,6 +514,7 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         path = Path(a.path)
         _ = _git("fetch", "--quiet", "origin", cwd=source)
         default = _default_branch(source)
+        _fetch_default(checkout=source, default=default)
         _add_worktree(source=source, path=path, branch=a.branch, default=default)
     else:
         path = Path(a.path)
@@ -517,6 +528,7 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         else:
             _ = _run(cmd=["gh", "repo", "clone", a.repo, str(path)])
         default = _default_branch(path)
+        _fetch_default(checkout=path, default=default)
         if _has_ref(checkout=path, ref=f"refs/heads/{a.branch}"):
             _ = _git("switch", a.branch, cwd=path)
         elif _has_ref(checkout=path, ref=f"refs/remotes/origin/{a.branch}"):
@@ -694,7 +706,7 @@ def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
     pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
     try:
-        _ = _git("fetch", "--quiet", "origin", default, cwd=checkout)
+        _fetch_default(checkout=checkout, default=default)
     except FailError as e:
         # the push already went through, so only the behind_default report is lost
         return pushed | {"behind_default": None, "behind_default_error": str(e)}
