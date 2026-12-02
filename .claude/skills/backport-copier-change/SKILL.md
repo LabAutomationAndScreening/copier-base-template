@@ -298,8 +298,10 @@ For each next repo in the chain file's order, each pulling its own parent templa
    `behind_default` above 0, the default branch moved during the backport: run `update-branch`
    (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
    repo pulls. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
-   instead: pause the PR's AI reviewer, merge the default branch in as the hook says, then `push`
-   and `ci`, as in Step 7.2.
+   instead: merge the default branch in as the hook says, then `push` and `ci`. Leave the PR's AI
+   reviewer running: the push carries the new pulls, which it has to review anyway. Pause a
+   reviewer only for a push that brings nothing of the PR's own, such as a merge of the default
+   branch alone (Steps 3 and 7.1) or a re-pin (Step 7.2).
 
 A repo's steps 1-4 need only its parent's push to be green, so while one sibling's CI runs,
 start the next sibling's pull. Hold the next sibling's push until the running CI is green: a
@@ -378,6 +380,10 @@ For each repo:
        it there through Step 5 again, and review again every PR whose head moved. Once the pull
        carrying it is pushed here, run address-pr-comments on this PR again to reply on those
        threads, linking the pull commit.
+
+     When the `pr-branch-up-to-date` hook refuses its push, merge the default branch in as the
+     hook says and run address-pr-comments with `--resume` to push and post, with the reviewer
+     left running: the push carries the fixes, which it has to review anyway.
 
      When it reports, run `ci` on the `head` it pushed. The reply is what lets the reviewer
      accept or resolve the finding; an unanswered thread stays flagged. Findings a reviewer
