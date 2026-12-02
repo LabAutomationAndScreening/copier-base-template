@@ -1,6 +1,10 @@
 minimum_pre_commit_version: 4.5.1
 # run `pre-commit autoupdate --freeze` to update all hooks
 default_install_hook_types: [pre-commit, pre-push, post-checkout, post-merge, post-rewrite]
+# a hook runs only at commit unless it names its stages: without this it would run at every installed stage, so each
+# push would lint again every file it changes. A hook whose own manifest names stages isn't covered by this, so
+# typos, trailing-whitespace, end-of-file-fixer and check-added-large-files say stages: [pre-commit] themselves.
+default_stages: [pre-commit]
 repos:
   # package management
   - repo: local
@@ -39,6 +43,7 @@ repos:
     rev: 12ffd4a04b4893ab75db66a59aaad2d996c3e982  # frozen: v1
     hooks:
       - id: typos
+        stages: [pre-commit]
         args: [--write-changes, --force-exclude, --config, .config/_typos.toml]
         exclude: |
           (?x)^(
@@ -50,6 +55,7 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
+        stages: [pre-commit]
         exclude: |
           (?x)^(
               .*/vendor_files/.*|
@@ -57,6 +63,7 @@ repos:
               (?:.*/)?generated/.*|
           )$
       - id: end-of-file-fixer
+        stages: [pre-commit]
         # the XML formatter hook doesn't leave a blank line at the end, so excluding XML files from this hook to avoid conflicts
         exclude: | # the extra trailing newline in the pull request template makes it easier to click there in the github console. The CLI that programmatically generates devcontainer-lock.json always ends the file incompatible with this hook.
           (?x)^(
@@ -123,6 +130,7 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-added-large-files
+        stages: [pre-commit]
         args: ["--maxkb=123"]
         exclude: (uv.lock)|(pnpm-lock.yaml)
       - id: check-json
