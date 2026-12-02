@@ -7,8 +7,10 @@ conflict or a break that only shows up with both together is found now rather th
 that only merges the base, which on an open pull request (drafts included) starts another AI review unless the
 reviewer is paused first.
 
-pre-commit (and prek) run it once per push, with the ref being pushed in PRE_COMMIT_REMOTE_BRANCH, the commit in
-PRE_COMMIT_TO_REF and the remote in PRE_COMMIT_REMOTE_NAME and PRE_COMMIT_REMOTE_URL. A push that only deletes a
+pre-commit (and prek) run it once per push, with the ref being pushed in PRE_COMMIT_REMOTE_BRANCH, the local ref it
+comes from in PRE_COMMIT_LOCAL_BRANCH, the commit in PRE_COMMIT_TO_REF (left unset when the pushed history's first
+commit the remote lacks is a root, as in a new repository's first push or an orphan history pushed over a branch) and
+the remote in PRE_COMMIT_REMOTE_NAME and PRE_COMMIT_REMOTE_URL. A push that only deletes a
 branch, or whose commits are all on the remote already, never runs pre-push hooks. A push of several branches at once
 hands pre-commit's hook only the first branch with new commits, so only that one is checked: seeing every branch would
 take a git hook outside pre-commit, and this check saves a review and a CI run rather than guarding anything CI and
@@ -217,14 +219,47 @@ def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> st
     )
 
 
+def _remote_has_branch(remote_ref: str) -> bool:
+    remote = os.environ["PRE_COMMIT_REMOTE_NAME"]
+    listed = subprocess.run(  # noqa: S603 # git, with every value as a separate argument
+        ["git", "ls-remote", "--exit-code", remote, remote_ref],  # noqa: S607 # whichever git is on PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode == 0:
+        return True
+    if listed.returncode == 2:  # noqa: PLR2004 # git ls-remote --exit-code's status for "no matching ref"
+        return False
+    raise CheckError(f"`git ls-remote {remote} {remote_ref}` failed:\n{listed.stderr.strip()}")
+
+
+def _pushed_commit(remote_ref: str) -> str | None:
+    """Return the commit being pushed, or None when the push creates the branch from a history the remote lacks.
+
+    Without PRE_COMMIT_TO_REF, a branch the remote doesn't have yet can't be an open pull request's head (deleting a
+    pull request's head branch closes it), so it needs no check, nor gh; an existing one is checked on the commit its
+    local ref points to.
+    """
+    commit = os.environ.get("PRE_COMMIT_TO_REF")
+    if commit is not None:
+        return commit
+    if not _remote_has_branch(remote_ref):
+        return None
+    return subprocess.run(  # noqa: S603 # git, with every value as a separate argument
+        ["git", "rev-parse", "--verify", f"{os.environ['PRE_COMMIT_LOCAL_BRANCH']}^{{commit}}"],  # noqa: S607 # whichever git is on PATH
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
 def _refusal() -> str | None:
     remote_ref = os.environ["PRE_COMMIT_REMOTE_BRANCH"]
     if not remote_ref.startswith(BRANCH_REF_PREFIX):
         return None
-    commit = os.environ.get("PRE_COMMIT_TO_REF")
+    commit = _pushed_commit(remote_ref)
     if commit is None:
-        # pre-commit sets no PRE_COMMIT_TO_REF for a push of a history with no commit on the remote yet, such as a
-        # new repository's first push, which can't have a pull request
         return None
     target = _push_target(remote_ref=remote_ref)
     pushed_repo = _pushed_repo(target)

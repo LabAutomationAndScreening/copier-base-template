@@ -173,17 +173,19 @@ def make_missing_gh(*, root: Path) -> FakeGh:
     return FakeGh(path=str(bin_dir), state_dir=state_dir)
 
 
-def run_hook(
+def run_hook(  # noqa: PLR0913 # one argument per value pre-commit hands a pre-push hook
     *,
     repos: Repos,
     fake_gh: FakeGh,
     pushed_to: GitHubRepo,
     commit_pushed: str | None,
     remote_ref: str,
+    local_ref: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the hook script the way pre-commit's pre-push stage does: in the pushing clone, with its PRE_COMMIT_ vars.
 
     The remote URL names `pushed_to` on GitHub; `fake_gh` answers for GitHub, and git reads only the local clones.
+    `local_ref` is the local ref being pushed, by default the one `remote_ref` names, as a plain `git push` has it.
     """
     env = _GIT_ENV | {
         "PATH": fake_gh.path,
@@ -191,6 +193,7 @@ def run_hook(
         "PRE_COMMIT_REMOTE_NAME": REMOTE_NAME,
         "PRE_COMMIT_REMOTE_URL": pushed_to.url,
         "PRE_COMMIT_REMOTE_BRANCH": remote_ref,
+        "PRE_COMMIT_LOCAL_BRANCH": remote_ref if local_ref is None else local_ref,
     }
     if commit_pushed is not None:
         env["PRE_COMMIT_TO_REF"] = commit_pushed

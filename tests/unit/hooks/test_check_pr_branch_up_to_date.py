@@ -215,6 +215,25 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 0, result.stderr
 
+    def test_When_an_orphan_history_is_pushed_over_it__Then_the_push_is_refused_naming_the_pull_request(self):
+        # pre-commit gives no PRE_COMMIT_TO_REF when the pushed history's first commit not on the remote is a root
+        _ = git("switch", "--orphan", _random_branch_name(), cwd=self.repos.work)
+        _ = commit(repo=self.repos.work, message="orphan")
+        _ = git("branch", "--move", "--force", self.repos.branch, cwd=self.repos.work)
+        base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=base_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=None,
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+
     def test_When_pushed_from_a_shallow_clone_that_cannot_see_the_base__Then_the_push_is_refused_saying_to_unshallow_it(
         self, tmp_path: Path
     ):
@@ -418,15 +437,21 @@ class TestGivenGhCannotAnswer:
         assert result.returncode == 0, result.stderr
         assert self.fake_gh.calls() == []
 
-    def test_When_the_push_has_no_commit_on_the_remote_to_compare_with__Then_the_push_goes_through_without_asking_gh(
+    def test_When_the_push_creates_the_branch_from_a_history_with_no_commit_on_the_remote__Then_the_push_goes_through_without_asking_gh(
         self,
     ):
+        # pre-commit gives no PRE_COMMIT_TO_REF when the pushed history's first commit not on the remote is a root,
+        # as in a new repository's first push
+        new_branch = _random_branch_name()
+        _ = git("switch", "--orphan", new_branch, cwd=self.repos.work)
+        _ = commit(repo=self.repos.work, message="first")
+
         result = run_hook(
             repos=self.repos,
             fake_gh=self.fake_gh,
             pushed_to=self.github_repo,
             commit_pushed=None,
-            remote_ref=_branch_ref(self.repos),
+            remote_ref=f"{_BRANCH_REF_PREFIX}{new_branch}",
         )
 
         assert result.returncode == 0, result.stderr
