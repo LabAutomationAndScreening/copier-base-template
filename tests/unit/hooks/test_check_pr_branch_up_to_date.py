@@ -211,6 +211,26 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 0, result.stderr
 
+    def test_When_its_base_moved_on_and_it_is_pushed_while_another_branch_is_checked_out__Then_the_refusal_switches_to_it_before_merging(
+        self,
+    ):
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+        _ = git("switch", "--create", _random_branch_name(), cwd=self.repos.work)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=git("rev-parse", self.repos.branch, cwd=self.repos.work),
+            remote_ref=_branch_ref(self.repos),
+            local_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"    git switch {self.repos.branch}\n    git fetch {REMOTE_NAME} {self.repos.base}\n" in result.stderr
+        assert "repeat your push" in result.stderr
+
     def test_When_an_orphan_history_is_pushed_over_it__Then_the_push_is_refused_naming_the_pull_request(self):
         # pre-commit gives no PRE_COMMIT_TO_REF when the pushed history's first commit not on the remote is a root
         _ = git("switch", "--orphan", _random_branch_name(), cwd=self.repos.work)

@@ -193,20 +193,52 @@ def _is_shallow() -> bool:
     return False
 
 
+def _pushed_branch_not_checked_out() -> str | None:
+    """Return the local branch being pushed when another one is checked out, as in `git push origin topic:review`.
+
+    The merge the refusal prints has to go into that branch, not the checked-out one.
+    """
+    local_ref = os.environ["PRE_COMMIT_LOCAL_BRANCH"]
+    if not local_ref.startswith(BRANCH_REF_PREFIX):
+        # HEAD is the checkout itself, and a bare commit has no branch to merge into
+        return None
+    local_branch = local_ref.removeprefix(BRANCH_REF_PREFIX)
+    checked_out = subprocess.run(
+        ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],  # noqa: S607 # whichever git is on PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if checked_out.stdout.strip() == local_branch:
+        return None
+    return local_branch
+
+
 def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
     fetch_from = os.environ["PRE_COMMIT_REMOTE_NAME"]
     if pull_request.repo != target.repo:
         fetch_from = f"https://{target.host}/{pull_request.repo}.git"
+    commands: list[str] = []
+    switch_to = _pushed_branch_not_checked_out()
+    if switch_to is not None:
+        commands.append(f"git switch {shlex.quote(switch_to)}")
     # FETCH_HEAD rather than <remote>/<base>: a fetch by name updates <remote>/<base> only where the clone's fetch
     # mapping covers it, which a --single-branch clone's doesn't, and a fork's remote doesn't name the base's repo
+    commands.append(f"git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}")
+    commands.append("git merge FETCH_HEAD")
+    if switch_to is None:
+        commands.append("git push")
+        push_again = ""
+    else:
+        push_again = "then repeat your push.\n"
     return (
         f"Refusing to push {target.branch}: its open pull request #{pull_request.number} is behind {pull_request.base}.\n"
         "\n"
         f"To fix it, merge {pull_request.base} in and push again:\n"
-        f"    git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}\n"
-        "    git merge FETCH_HEAD\n"
-        "    git push\n"
-        "\n" + SKIP_INSTRUCTIONS
+        + "".join(f"    {command}\n" for command in commands)
+        + push_again
+        + "\n"
+        + SKIP_INSTRUCTIONS
     )
 
 
