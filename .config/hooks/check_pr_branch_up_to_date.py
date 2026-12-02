@@ -194,16 +194,16 @@ def _is_shallow() -> bool:
 
 def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
     fetch_from = os.environ["PRE_COMMIT_REMOTE_NAME"]
-    merge = f"{fetch_from}/{pull_request.base}"
     if pull_request.repo != target.repo:
         fetch_from = f"https://{target.host}/{pull_request.repo}.git"
-        merge = "FETCH_HEAD"
+    # FETCH_HEAD rather than <remote>/<base>: a fetch by name updates <remote>/<base> only where the clone's fetch
+    # mapping covers it, which a --single-branch clone's doesn't, and a fork's remote doesn't name the base's repo
     return (
         f"Refusing to push {target.branch}: its open pull request #{pull_request.number} is behind {pull_request.base}.\n"
         "\n"
         f"To fix it, merge {pull_request.base} in and push again:\n"
         f"    git fetch {fetch_from} {pull_request.base}\n"
-        f"    git merge {merge}\n"
+        "    git merge FETCH_HEAD\n"
         "    git push\n"
         "\n" + SKIP_INSTRUCTIONS
     )

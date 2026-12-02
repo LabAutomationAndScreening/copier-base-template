@@ -94,9 +94,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
-        assert (
-            f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge {REMOTE_NAME}/{self.repos.base}" in result.stderr
-        )
+        assert f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
         assert f"SKIP={_hook_id()} git push" in result.stderr
 
     @pytest.mark.parametrize(
@@ -158,9 +156,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
-        assert (
-            f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge {REMOTE_NAME}/{self.repos.base}" in result.stderr
-        )
+        assert f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
 
     def test_When_its_base_moved_on_and_its_pull_request_is_on_a_later_page__Then_the_push_is_refused_naming_the_pull_request(
         self, faker: Faker
