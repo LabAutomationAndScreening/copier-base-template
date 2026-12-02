@@ -208,7 +208,7 @@ Read `.claude/skills/test-guidance-wording/reviewing.md` before building the fir
 2. **Baseline first.** `run.py` refuses a candidate arm while its input has no baseline result. Read the
    baseline's reasons: the guidance sentence each finding cites shows what the file already catches without
    any new line. When the baseline flags a case labeled Clean, re-check that label with the user before
-   blaming any wording; a mislabelled case corrupts every comparison after it.
+   blaming any wording; a mislabeled case corrupts every comparison after it.
 3. **Then the candidates**, on the same input.
 4. **Score each case as gained, lost, both or neither** against the baseline. A lost case, one the baseline
    caught and the candidate does not, is the worst outcome a wording can have, and only the baseline shows it.
