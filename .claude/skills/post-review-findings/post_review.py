@@ -16,7 +16,7 @@ import  Reads either a file holding the JSON array of findings /code-review repo
         notification); --agent takes the agent's ID (the notification's task-id) and finds its transcript under
         Claude Code's projects folder ($CLAUDE_CONFIG_DIR/projects, or ~/.claude/projects). Writes a findings file:
           {"pr", "reviewed_commit", "reviewer": {"model", "effort"}, "summary", "findings": [{"id", "file", "line",
-           "category", "short_summary", "summary", "failure_scenario", "related": [{"id", "note"}]}]}
+           "severity", "category", "short_summary", "summary", "failure_scenario", "related": [{"id", "note"}]}]}
         `reviewer` is the model and effort level that ran the review, which every posted comment names in its first
         line. A transcript records them; for a bare array pass --model (and --effort), which also override the
         transcript.
@@ -164,6 +164,7 @@ class Finding:
     file: str
     line: int | None
     line_commit: str | None
+    severity: str | None
     category: str | None
     short_summary: str | None
     summary: str
@@ -364,6 +365,7 @@ def _parse_finding(*, raw: object, finding_id: str | None, index: int) -> Findin
         file=_require_str(raw=raw, key="file", context=context),
         line=_optional_line(raw=raw, context=context),
         line_commit=_optional_str(raw=raw, key="line_commit", context=context),
+        severity=_optional_str(raw=raw, key="severity", context=context),
         category=_optional_str(raw=raw, key="category", context=context),
         short_summary=_optional_str(raw=raw, key="short_summary", context=context),
         summary=_require_str(raw=raw, key="summary", context=context),
@@ -422,6 +424,7 @@ def _findings_file_json(findings_file: FindingsFile) -> dict[str, Any]:
                 "file": f.file,
                 "line": f.line,
                 **({"line_commit": f.line_commit} if f.line_commit is not None else {}),
+                "severity": f.severity,
                 "category": f.category,
                 "short_summary": f.short_summary,
                 "summary": f.summary,
@@ -711,6 +714,13 @@ def _table_summary(finding: Finding) -> str:
     return _escape_table_cell(text)
 
 
+def _severity_label(finding: Finding) -> str | None:
+    if finding.severity is None:
+        return None
+    # /code-review reports `pre_existing`; readers of the PR see "pre-existing"
+    return finding.severity.replace("_", "-")
+
+
 def _location(planned: PlannedFinding) -> str:
     line = planned.line_at_anchor if planned.line_at_anchor is not None else planned.finding.line
     if line is None:
@@ -735,7 +745,9 @@ def _ai_review_banner(*, findings_file: FindingsFile, noun: str) -> str:
 
 def render_finding_body(*, planned: PlannedFinding, urls: dict[str, str], findings_file: FindingsFile) -> str:
     finding = planned.finding
-    heading = " · ".join(part for part in (f"**{finding.finding_id}**", finding.category) if part)
+    heading = " · ".join(
+        part for part in (f"**{finding.finding_id}**", _severity_label(finding), finding.category) if part
+    )
     lines = [
         ai_review_finding_marker(finding_id=finding.finding_id, related_ids=[r.finding_id for r in finding.related]),
         _ai_review_banner(findings_file=findings_file, noun="AI code review finding"),
@@ -774,11 +786,15 @@ def render_review_body(
         lines = ["## AI code review findings", "", banner, ""]
         if findings_file.summary:
             lines += [findings_file.summary, ""]
-    lines += ["| ID | Location | Finding |", "|---|---|---|"]
+    lines += ["| ID | Severity | Location | Finding |", "|---|---|---|---|"]
     for p in planned:
         url = urls.get(p.finding.finding_id)
         reference = f"[{p.finding.finding_id}]({url})" if url is not None else p.finding.finding_id
-        lines.append(f"| {reference} | {_escape_table_cell(_location(p))} | {_table_summary(p.finding)} |")
+        severity = _severity_label(p.finding)
+        if severity is None:
+            severity = ""
+        severity = _escape_table_cell(severity)
+        lines.append(f"| {reference} | {severity} | {_escape_table_cell(_location(p))} | {_table_summary(p.finding)} |")
     lines += ["", POSTED_UNDER_NOTE]
     return "\n".join(lines)
 
