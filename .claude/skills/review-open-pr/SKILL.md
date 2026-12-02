@@ -259,7 +259,7 @@ and the session stays in the user's checkout, where Steps 4 and 5 run this repo'
 Invoke the **code-review** skill (Skill tool) with these args:
 
 ```text
-[<level>] --max-findings all <pr> — the code under review is checked out at <absolute path of the worktree>, at <reviewed commit>. Run every git command as `git -C <absolute path of the worktree>`, run every test or other command with that path as its working directory, read the code under review only by absolute paths under it, never by relative ones, and give every agent you start this same rule. Tell every finder agent to return every candidate it finds, with no per-finder cap on how many. Wherever you list what you didn't report, keep what you found wrong apart from what is real but left out because the brief settles it or a `TODO` defers it, and tell your verifiers to do the same. Before reviewing, read the context brief at <absolute path of brief>: the PR description, the existing review threads and, if this PR is a layer of a split branch, its plan and what the upcoming layers add. It is context, not findings.
+[<level>] --max-findings all <pr> — the code under review is checked out at <absolute path of the worktree>, at <reviewed commit>. Run every git command as `git -C <absolute path of the worktree>`, read the PR's diff with `git -C <absolute path of the worktree> diff <reviewed base>...<reviewed commit>`, never `gh pr diff` (it shows the PR as GitHub has it now, which a push can move past the reviewed commit), run every test or other command with that path as its working directory, read the code under review only by absolute paths under it, never by relative ones, and give every agent you start this same rule. Tell every finder agent to return every candidate it finds, with no per-finder cap on how many. Wherever you list what you didn't report, keep the candidates you checked and ruled out (not a real problem) apart from those that are real but left out because the brief settles them or a `TODO` defers them, and tell your verifiers to do the same. Before reviewing, read the context brief at <absolute path of brief>: the PR description, the existing review threads and, if this PR is a layer of a split branch, its plan and what the upcoming layers add. It is context, not findings.
 ```
 
 `--max-findings all` stays in effect for later `/code-review` runs too, as `/code-review` documents.
@@ -313,7 +313,8 @@ tell the user. If the review instead reports its findings inline, write that arr
      >   accepted interim form, or a `TODO` defers it. Give the file and the line at that commit, a summary and a
      >   failure scenario, the thread URL, the decision or the quoted `TODO`, and whether a verifier confirmed or
      >   reproduced it. Mark any you think the user should decide on again despite that, and say why.
-     > - **Refuted**: what you checked and found wrong, or already guarded elsewhere, with why.
+     > - **Refuted**: candidates you checked and ruled out as not a real problem, or already guarded elsewhere,
+     >   with why.
      >
      > Leave out what you already reported. If a list has nothing, say so instead of padding it. Write prose and
      > lists, with no ```json block. Don't change files or post anything.
@@ -353,7 +354,7 @@ tell the user. If the review instead reports its findings inline, write that arr
   - one with no file and line in the reviewed code (about the PR description, say): there is no line to
     comment on, so list it in the Step 6 report instead.
 
-  Once every one to add is in, set `stage` to `set-aside-added` in `run.json`,
+  Once every one to add is in, set `stage` to `set-aside-added` in `run.json`, even when there were none to add,
   before asking anything: from then on a resume must not add them again. Don't ask its "settled since the
   review" question. This skill ran the review itself in Step 3, minutes ago, with a brief that gave the reviewer
   every thread and bead decision, so nothing is likely to have been settled in between. Step 6's
