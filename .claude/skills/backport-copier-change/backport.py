@@ -692,12 +692,13 @@ def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
         raise FailError(f"refusing to push the default branch {branch}")
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
-    _ = _git("fetch", "--quiet", "origin", default, cwd=checkout)
-    return {
-        "branch": branch,
-        "sha": _git("rev-parse", "HEAD", cwd=checkout).strip(),
-        "behind_default": _behind_default(checkout=checkout, default=default),
-    }
+    pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
+    try:
+        _ = _git("fetch", "--quiet", "origin", default, cwd=checkout)
+    except FailError as e:
+        # the push already went through, so only the behind_default report is lost
+        return pushed | {"behind_default": None, "behind_default_error": str(e)}
+    return pushed | {"behind_default": _behind_default(checkout=checkout, default=default)}
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:
