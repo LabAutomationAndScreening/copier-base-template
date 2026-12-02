@@ -134,7 +134,7 @@ These cost no model tokens and can end the experiment early.
    at the wrong thing.
 3. **Collect real cases**: instances of the defect, and cases that resemble it and are fine. The second kind
    matters more, since it is what a careless wording condemns.
-4. **Note what surrounds the defect where it is written**: the neighbouring code an author would have had open,
+4. **Note what surrounds the defect where it is written**: the neighboring code an author would have had open,
    and whether it follows the convention. Authoring scenarios that leave it out test an author no one is.
 
 Write all four into the README's "Before any run" section, with counts ("78 of 114 bare literals") and dates
@@ -207,8 +207,8 @@ Read `.claude/skills/test-guidance-wording/reviewing.md` before building the fir
    arm, then have the user confirm the whole key table, not only the cases you are unsure of.
 2. **Baseline first.** `run.py` refuses a candidate arm while its input has no baseline result. Read the
    baseline's reasons: the guidance sentence each finding cites shows what the file already catches without
-   any new line. When the baseline flags a case labelled Clean, re-check that label with the user before
-   blaming any wording; a mislabelled case corrupts every comparison after it.
+   any new line. When the baseline flags a case labeled Clean, re-check that label with the user before
+   blaming any wording; a mislabeled case corrupts every comparison after it.
 3. **Then the candidates**, on the same input.
 4. **Score each case as gained, lost, both or neither** against the baseline. A lost case, one the baseline
    caught and the candidate does not, is the worst outcome a wording can have, and only the baseline shows it.
@@ -242,7 +242,7 @@ cheaper never written than caught. Read `.claude/skills/test-guidance-wording/au
 2. **The baseline has to produce the defect.** Run the baseline arm on the scenarios first. If the defect does
    not appear, the scenarios are wrong or the problem is not reproducible this way; either way a candidate arm
    would show nothing, so do not run one. For an arm that removes a sentence, the gate turns around: the
-   baseline must not produce the defect, and each scenario runs bare and with neighbouring code (see
+   baseline must not produce the defect, and each scenario runs bare and with neighboring code (see
    `authoring.md`).
 3. **Then the candidate**, on the same scenarios.
 4. **Then controls**: scenarios where the thing the rule restricts is legitimately needed. They are how a rule
@@ -259,7 +259,7 @@ and tell the user where it is. It holds:
   ruling it rests on.
 - **Why**, in the user's rulings and the measured cases, not in the wording's own logic.
 - **The evidence**: a table per kind of test, baseline beside candidate, by class of case.
-- **Limits**: who chose and labelled the cases, how many runs, which model, what was never reproduced.
+- **Limits**: who chose and labeled the cases, how many runs, which model, what was never reproduced.
 - **What stays the user's to decide.**
 - **What must not be pasted elsewhere.**
 
@@ -287,7 +287,7 @@ above still holds; what it drops is breadth.
 5. **Two arms**, `base` and the candidate, checked with `arms.py`. Run the pasted-mode canary (Step 4), then
    reviewing only (Step 5): baseline first, two runs each, four runs in all.
 6. **Read the result against one test.** The candidate passes when it catches every Violation case in both
-   runs, flags no Clean case the baseline passed, and its two runs agree on every labelled case. A candidate
+   runs, flags no Clean case the baseline passed, and its two runs agree on every labeled case. A candidate
    that only matches a baseline missing the same violations has not fixed the harm, however clean its record
    otherwise. When the baseline also caught every Violation case, the candidate is a rewording with no
    measured gain: that still passes for a change made for clarity or length, and the Verdict says so. Anything

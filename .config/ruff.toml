@@ -55,9 +55,9 @@ ignore = [
     "D203", # Ignore D203 because it's a bug https://github.com/PyCQA/pydocstyle/issues/141
     "D213", # Ignore D213 because mutually exclusive with D212 https://stackoverflow.com/questions/45990301/pep257-d212-and-d213-conflicts
     "D413", # Docstrings shouldn't have an extra blank line at the end...the PEP that Ruff cites for this rule says that...not sure why ruff is trying to force this
-    "EM101", # Code readability is more important than traceback readability. People can use their judgement here
-    "EM102", # Code readability is more important than traceback readability. People can use their judgement here
-    "EM103", # Code readability is more important than traceback readability. People can use their judgement here
+    "EM101", # Code readability is more important than traceback readability. People can use their judgment here
+    "EM102", # Code readability is more important than traceback readability. People can use their judgment here
+    "EM103", # Code readability is more important than traceback readability. People can use their judgment here
     "FIX002", # We allow leaving TODOs in the code
     "G004", # We are not concerned about performance issues of using f-strings in logging statements. Nor do we care about using extras particularly much...for more detailed logging needs, structlog is preferred
     "N999", # Ignoring this since we are using jinja templates in the directory path which will eventually turn into a valid module name. # TODO: make a task in downstream templates to remove this
@@ -69,8 +69,8 @@ ignore = [
     "SIM114", # Using `or` statements to simplify this would confuse the coverage checker
     "SIM401", # using dictionary getters to simplify this would inhibit the coverage checker from tracking both paths
     "TD002", # Adding author names to TODOs erodes shared ownership of codebase. Git history provides information about who originally created the TODO if that information is vitally needed
-    "TD003", # Up to the author's judgement whether a TODO requires a link to an issue or not
-    "TID252", # Sometimes it makes sense to use relative imports, that's a judgement call for us, not ruff
+    "TD003", # Up to the author's judgment whether a TODO requires a link to an issue or not
+    "TID252", # Sometimes it makes sense to use relative imports, that's a judgment call for us, not ruff
     "TC006", # Adding quotes around classes unnecessarily confuses the IDE for automatic refactoring
 ]
 

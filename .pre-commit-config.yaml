@@ -36,10 +36,10 @@ repos:
 
   # Reformatting (should generally come before any file format or other checks, because reformatting can change things)
   - repo: https://github.com/crate-ci/typos
-    rev: 12ffd4a04b4893ab75db66a59aaad2d996c3e982  # frozen: v1
+    rev: 8b391c196c2711a727fc315f8746b2257df46920  # frozen: v1.53.0
     hooks:
       - id: typos
-        args: [--write-changes, --force-exclude, --config, .config/_typos.toml]
+        args: [--force-exclude, --config, .config/_typos.toml]
         exclude: |
           (?x)^(
               .*\.min.js|

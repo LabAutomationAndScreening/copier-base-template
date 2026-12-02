@@ -34,7 +34,7 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
   commit [project] --draft DRAFT     refuse while any resolution in the draft is below high
                                      confidence or needs review (unless --approved names it) or the message's
                                      first paragraph spans more than one line, stage everything
-                                     but tmp/, refuse conflict artefacts, commit
+                                     but tmp/, refuse conflict artifacts, commit
   report [project] DRAFT             record the commits made since the draft's project_commit,
                                      validate the draft against report.schema.json, then
                                      write the JSON report and a self-contained .html to tmp/
@@ -245,7 +245,7 @@ def capture_rej(*, path: Path, root: Path) -> dict[str, Any]:
 
 
 def find_answers_files(project: Path) -> list[str]:
-    # git honours local + global ignores and never descends into nested repos, so the
+    # git honors local + global ignores and never descends into nested repos, so the
     # visible files are exactly the ones that could belong to this project
     out = _git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=project)
     hits: list[str] = []
@@ -689,7 +689,7 @@ def cmd_update(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def find_conflict_markers(project: Path) -> list[dict[str, Any]]:
-    # only the labelled forms: a bare ======= is a legitimate RST/Markdown underline, and git
+    # only the labeled forms: a bare ======= is a legitimate RST/Markdown underline, and git
     # always writes the outer markers with a trailing space and a label
     res = _run(
         cmd=["git", "grep", "-n", "-I", "-E", "--untracked", r"^(<{7} |>{7} )", "--", ".", ":!*.rej"],

@@ -1,4 +1,5 @@
 [default]
+locale = "en-us"
 extend-ignore-re = [
 # Line ignore with trailing: # spellchecker:disable-line
 "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"
