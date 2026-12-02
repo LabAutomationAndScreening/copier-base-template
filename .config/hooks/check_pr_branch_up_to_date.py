@@ -30,6 +30,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from urllib.parse import quote
 
 HOOK_ID = "pr-branch-up-to-date"
 BRANCH_REF_PREFIX = "refs/heads/"
@@ -154,11 +155,12 @@ def _open_pull_requests(*, target: PushTarget, owner: str, repo: str) -> list[Op
 
 
 def _base_tip(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
+    # gh sends the path as given, and a branch name may hold "#", "?" or "%"; "/" stays, as nested refs need it
     return _gh(
         "api",
         "--hostname",
         target.host,
-        f"repos/{pull_request.repo}/git/ref/heads/{pull_request.base}",
+        f"repos/{pull_request.repo}/git/ref/heads/{quote(pull_request.base, safe='/')}",
         "--jq",
         ".object.sha",
         host=target.host,

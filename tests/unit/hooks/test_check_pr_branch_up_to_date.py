@@ -265,6 +265,40 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert f"SKIP={_hook_id()} git push" in result.stderr
 
 
+class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAUrlReservedCharacter:
+    def test_When_the_branch_contains_the_base_s_tip__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
+        # "#" would end a URL's path, so an unencoded API path would name a different branch
+        base = f"{_random_branch_name()}#{_random_branch_name()}"
+        repos = make_repos(root=tmp_path, base=base, branch=_random_branch_name())
+        fake_gh = make_fake_gh(root=tmp_path)
+        github_repo = _random_github_repo(faker)
+        respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
+        respond_pull_requests(
+            fake_gh=fake_gh,
+            repo=github_repo,
+            head_owner=github_repo.owner,
+            branch=repos.branch,
+            pages=[
+                [
+                    pull_request_entry(
+                        number=faker.random_int(min=1, max=99999), url=faker.url(), base=base, head=github_repo
+                    )
+                ]
+            ],
+        )
+        respond_base_tip(fake_gh=fake_gh, repo=github_repo, base=base, sha=git("rev-parse", base, cwd=repos.other))
+
+        result = run_hook(
+            repos=repos,
+            fake_gh=fake_gh,
+            pushed_to=github_repo,
+            commit_pushed=_branch_tip(repos),
+            remote_ref=_branch_ref(repos),
+        )
+
+        assert result.returncode == 0, result.stderr
+
+
 class TestGivenTheBranchHasNoOpenPullRequest:
     def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
         repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())

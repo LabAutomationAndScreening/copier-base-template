@@ -6,6 +6,7 @@ import sys
 from dataclasses import dataclass
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import quote
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 HOOK_SCRIPT = PROJECT_ROOT / ".config" / "hooks" / "check_pr_branch_up_to_date.py"
@@ -241,7 +242,14 @@ def pull_request_entry(*, number: int, url: str, base: str, head: GitHubRepo | N
 
 
 def base_tip_args(*, repo: GitHubRepo, base: str) -> list[str]:
-    return ["api", "--hostname", GITHUB_HOST, f"repos/{repo.slug}/git/ref/heads/{base}", "--jq", ".object.sha"]
+    return [
+        "api",
+        "--hostname",
+        GITHUB_HOST,
+        f"repos/{repo.slug}/git/ref/heads/{quote(base, safe='/')}",
+        "--jq",
+        ".object.sha",
+    ]
 
 
 def respond_base_tip(*, fake_gh: FakeGh, repo: GitHubRepo, base: str, sha: str) -> None:
