@@ -388,8 +388,10 @@ For each repo:
      why (while a review is running, `ai-review` keeps waiting instead). With every earlier finding fixed
      or settled, judge `changed_since_last_review`, which counts only the branch's own commits.
      A **minor** change passes: files a hook regenerated, formatting, comments or prose, a
-     rename, or a fix that does what a reviewer's finding asked, whatever it touches, once the
-     reviewer has accepted or resolved that finding. Only a **substantial** change, one beyond
+     rename, a merge of the default branch without conflicts, or a fix that does what a
+     reviewer's finding asked, whatever it touches, once the reviewer has accepted or resolved
+     that finding. A merge of the default branch with hand-resolved conflicts is minor only when
+     every resolution keeps both sides' changes intact. Only a **substantial** change, one beyond
      what any finding asked (a different approach, new behavior, a new file), needs a review:
      with a `held_back` note, `review-watch` holds that PR until then and stops when the time
      comes (a hold over 10 minutes has already been told to the user as a `long_hold`). Once it
@@ -450,7 +452,8 @@ top, one level at a time:
    `ci`. When the default branch moved while the PR was open, the `pr-branch-up-to-date` hook
    refuses that push: merge the default branch in as it says, still under the pause, then
    `push` and `ci`. The pre-merge check's `ai-review` then reports `head_not_reviewed`,
-   which a `_commit`-only change, or one that only merges the default branch, passes as minor.
+   which a `_commit`-only change passes as minor, and a merge of the default branch as Step 6.2
+   judges it.
    A PR whose description tells the reviewer to skip it needs no pause: it reports `ignored`,
    re-pin or not.
 3. **Delete a template's branch** once every child of it is re-pinned and pushed:
