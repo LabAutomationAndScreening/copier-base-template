@@ -121,6 +121,37 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
 
+    def test_When_its_base_moved_on_and_the_remote_url_cases_the_repo_differently_from_github__Then_the_push_is_refused_naming_the_pull_request(
+        self,
+    ):
+        # GitHub matches owner and repo names in any case, so the remote URL may not use the case gh reports
+        url_cased = replace(self.github_repo, owner=self.github_repo.owner.upper(), name=self.github_repo.name.upper())
+        moved_tip = move_base_on(self.repos)
+        respond_parent(fake_gh=self.fake_gh, repo=url_cased, parent=None)
+        respond_pull_requests(
+            fake_gh=self.fake_gh,
+            repo=url_cased,
+            branch=self.repos.branch,
+            entries=[
+                pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo)
+            ],
+        )
+        respond_base_tip(fake_gh=self.fake_gh, repo=url_cased, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=url_cased,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+        assert (
+            f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge {REMOTE_NAME}/{self.repos.base}" in result.stderr
+        )
+
     def test_When_the_pushed_commit_has_merged_its_moved_on_base__Then_the_push_goes_through(self):
         moved_tip = move_base_on(self.repos)
         respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)

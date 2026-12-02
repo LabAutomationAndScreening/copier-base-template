@@ -92,6 +92,11 @@ def _push_target(*, remote_ref: str) -> PushTarget:
     return PushTarget(host=match["host"], repo=match["slug"], branch=remote_ref.removeprefix(BRANCH_REF_PREFIX))
 
 
+def _same_repo(slug: str, other: str) -> bool:
+    """Compare owner/name slugs as GitHub does, ignoring case: a remote URL may case them differently from GitHub."""
+    return slug.casefold() == other.casefold()
+
+
 def _repos_to_search(target: PushTarget) -> list[str]:
     repos = [target.repo]
     parent = json.loads(_gh("repo", "view", f"{target.host}/{target.repo}", "--json", "parent", host=target.host))[
@@ -121,7 +126,7 @@ def _open_pull_requests(*, target: PushTarget, repo: str) -> list[OpenPullReques
         if entry["headRepository"] is None:
             # the pull request's fork was deleted, so its head can't be the branch being pushed
             continue
-        if entry["headRepository"]["nameWithOwner"] != target.repo:
+        if not _same_repo(entry["headRepository"]["nameWithOwner"], target.repo):
             continue
         pull_requests.append(OpenPullRequest(repo=repo, number=entry["number"], base=entry["baseRefName"]))
     return pull_requests
