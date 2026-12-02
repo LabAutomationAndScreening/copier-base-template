@@ -61,10 +61,7 @@ row that applies, instead of starting over. Tell the user which stage you found 
 
 Before carrying on, redo Step 1's checks against the PR as it is now: still `OPEN`; `headRefOid` still the
 recorded reviewed commit (if not, tell the user the findings are for the old head and ask whether to continue
-or start again); and, for a split layer, the pending merge-backs. Then read the threads again
-(`.claude/skills/pr-comments/read.py <pr> --all --include-bot-comments`, from the user's checkout, since the
-worktree may be gone): hours may have passed since the brief, so a thread opened, answered or resolved since it
-was written goes into Step 5's candidates to drop, beside the findings it touches, with its URL.
+or start again); and, for a split layer, the pending merge-backs.
 
 To start again, ask the user first. Then remove the old worktree (`git worktree remove --force <work_dir>/tree`)
 if it is there, rename `<work_dir>` to `<work_dir>-<UTC timestamp>` so nothing from the earlier run is lost, and
@@ -366,9 +363,12 @@ tell the user. If the review instead reports its findings inline, write that arr
   review" question. This skill ran the review itself in Step 3, minutes ago, with a brief that gave the reviewer
   every thread and bead decision, so nothing is likely to have been settled in between. Step 6's
   preview shows every finding, and its **Edit first** drops or rewords any the author knows to be wrong, which
-  covers anything else the question could catch. Instead, collect for Step 6:
-  - candidates to drop: any finding that repeats a decision or an open thread from the brief's review state,
-    with the thread's URL as evidence, and any finding whose fix a `TODO` at the reviewed commit already
+  covers anything else the question could catch. Instead, read the threads again
+  (`.claude/skills/pr-comments/read.py <pr> --all --include-bot-comments`, from the user's checkout, since Step
+  4.3 removed the worktree), so a thread opened, answered or resolved since the brief counts too, and collect
+  for Step 6:
+  - candidates to drop: any finding that repeats a decision or an open thread from the brief's review state or
+    from that reading, with the thread's URL as evidence, and any finding whose fix a `TODO` at the reviewed commit already
     defers (search the finding's file with `git grep -n TODO <reviewed commit> -- <file>`) and that doesn't
     make the "Overrides TODO" case from the brief, quoting the `TODO`;
   - the reply's "Known, not raised" items the reviewer marked for a fresh decision that are open threads on
