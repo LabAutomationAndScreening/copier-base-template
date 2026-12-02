@@ -9,7 +9,10 @@ reviewer is paused first.
 
 pre-commit (and prek) run it once per push, with the ref being pushed in PRE_COMMIT_REMOTE_BRANCH, the commit in
 PRE_COMMIT_TO_REF and the remote in PRE_COMMIT_REMOTE_NAME and PRE_COMMIT_REMOTE_URL. A push that only deletes a
-branch, or whose commits are all on the remote already, never runs pre-push hooks.
+branch, or whose commits are all on the remote already, never runs pre-push hooks. A push of several branches at once
+hands pre-commit's hook only the first branch with new commits, so only that one is checked: seeing every branch would
+take a git hook outside pre-commit, and this check saves a review and a CI run rather than guarding anything CI and
+the merge don't also see.
 
 The pull requests are looked up in the repo being pushed to and, when it is a fork, in its parent, and only those
 whose head is the branch in the repo being pushed to count: a pull request from a same-named branch in someone else's
