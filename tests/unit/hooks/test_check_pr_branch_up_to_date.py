@@ -69,9 +69,14 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         respond_pull_requests(
             fake_gh=self.fake_gh,
             repo=self.github_repo,
+            head_owner=self.github_repo.owner,
             branch=self.repos.branch,
-            entries=[
-                pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo)
+            pages=[
+                [
+                    pull_request_entry(
+                        number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo
+                    )
+                ]
             ],
         )
 
@@ -127,13 +132,18 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         # GitHub matches owner and repo names in any case, so the remote URL may not use the case gh reports
         url_cased = replace(self.github_repo, owner=self.github_repo.owner.upper(), name=self.github_repo.name.upper())
         moved_tip = move_base_on(self.repos)
-        respond_parent(fake_gh=self.fake_gh, repo=url_cased, parent=None)
+        respond_parent(fake_gh=self.fake_gh, repo=url_cased, parent=None, owner_login=self.github_repo.owner)
         respond_pull_requests(
             fake_gh=self.fake_gh,
             repo=url_cased,
+            head_owner=self.github_repo.owner,
             branch=self.repos.branch,
-            entries=[
-                pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo)
+            pages=[
+                [
+                    pull_request_entry(
+                        number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo
+                    )
+                ]
             ],
         )
         respond_base_tip(fake_gh=self.fake_gh, repo=url_cased, base=self.repos.base, sha=moved_tip)
@@ -151,6 +161,43 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert (
             f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge {REMOTE_NAME}/{self.repos.base}" in result.stderr
         )
+
+    def test_When_its_base_moved_on_and_its_pull_request_is_on_a_later_page__Then_the_push_is_refused_naming_the_pull_request(
+        self, faker: Faker
+    ):
+        another_repo_entry = pull_request_entry(
+            number=faker.random_int(min=1, max=99999),
+            url=faker.url(),
+            base=self.repos.base,
+            head=_random_github_repo(faker),
+        )
+        respond_pull_requests(
+            fake_gh=self.fake_gh,
+            repo=self.github_repo,
+            head_owner=self.github_repo.owner,
+            branch=self.repos.branch,
+            pages=[
+                [another_repo_entry],
+                [
+                    pull_request_entry(
+                        number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo
+                    )
+                ],
+            ],
+        )
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
 
     def test_When_the_pushed_commit_has_merged_its_moved_on_base__Then_the_push_goes_through(self):
         moved_tip = move_base_on(self.repos)
@@ -175,7 +222,9 @@ class TestGivenTheBranchHasNoOpenPullRequest:
         fake_gh = make_fake_gh(root=tmp_path)
         github_repo = _random_github_repo(faker)
         respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
-        respond_pull_requests(fake_gh=fake_gh, repo=github_repo, branch=repos.branch, entries=[])
+        respond_pull_requests(
+            fake_gh=fake_gh, repo=github_repo, head_owner=github_repo.owner, branch=repos.branch, pages=[[]]
+        )
         _ = move_base_on(repos)
 
         result = run_hook(
@@ -198,14 +247,17 @@ class TestGivenOnlyASameNamedBranchInAnotherRepoHasAnOpenPullRequest:
         respond_pull_requests(
             fake_gh=fake_gh,
             repo=github_repo,
+            head_owner=github_repo.owner,
             branch=repos.branch,
-            entries=[
-                pull_request_entry(
-                    number=faker.random_int(min=1, max=99999),
-                    url=faker.url(),
-                    base=repos.base,
-                    head=_random_github_repo(faker),
-                )
+            pages=[
+                [
+                    pull_request_entry(
+                        number=faker.random_int(min=1, max=99999),
+                        url=faker.url(),
+                        base=repos.base,
+                        head=_random_github_repo(faker),
+                    )
+                ]
             ],
         )
         moved_tip = move_base_on(repos)
@@ -234,12 +286,15 @@ class TestGivenTheBranchIsPushedToAForkWithAnOpenPullRequestInItsParent:
         self.pr_number = faker.random_int(min=1, max=99999)
         self.pr_url = f"https://{GITHUB_HOST}/{self.parent.slug}/pull/{self.pr_number}"
         respond_parent(fake_gh=self.fake_gh, repo=self.fork, parent=self.parent)
-        respond_pull_requests(fake_gh=self.fake_gh, repo=self.fork, branch=self.repos.branch, entries=[])
+        respond_pull_requests(
+            fake_gh=self.fake_gh, repo=self.fork, head_owner=self.fork.owner, branch=self.repos.branch, pages=[[]]
+        )
         respond_pull_requests(
             fake_gh=self.fake_gh,
             repo=self.parent,
+            head_owner=self.fork.owner,
             branch=self.repos.branch,
-            entries=[pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.fork)],
+            pages=[[pull_request_entry(number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.fork)]],
         )
 
     def test_When_the_parent_s_base_moved_on_but_the_fork_s_did_not__Then_the_push_is_refused_naming_the_pull_request(
@@ -371,7 +426,13 @@ class TestGivenOnlyAPullRequestFromADeletedForkHasTheSameBranchName:
         deleted_fork_entry = pull_request_entry(
             number=faker.random_int(min=1, max=99999), url=faker.url(), base=repos.base, head=None
         )
-        respond_pull_requests(fake_gh=fake_gh, repo=github_repo, branch=repos.branch, entries=[deleted_fork_entry])
+        respond_pull_requests(
+            fake_gh=fake_gh,
+            repo=github_repo,
+            head_owner=github_repo.owner,
+            branch=repos.branch,
+            pages=[[deleted_fork_entry]],
+        )
         moved_tip = move_base_on(repos)
         respond_base_tip(fake_gh=fake_gh, repo=github_repo, base=repos.base, sha=moved_tip)
 

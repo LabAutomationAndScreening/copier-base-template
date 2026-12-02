@@ -97,38 +97,53 @@ def _same_repo(slug: str, other: str) -> bool:
     return slug.casefold() == other.casefold()
 
 
-def _repos_to_search(target: PushTarget) -> list[str]:
+@dataclass(frozen=True)
+class PushedRepo:
+    # the owner's login as GitHub spells it, whatever case the remote URL uses
+    owner: str
+    # the repos whose open pull requests may have the pushed branch as their head: the pushed repo, and its parent
+    # when it is a fork
+    repos_to_search: list[str]
+
+
+def _pushed_repo(target: PushTarget) -> PushedRepo:
+    viewed = json.loads(_gh("repo", "view", f"{target.host}/{target.repo}", "--json", "owner,parent", host=target.host))
     repos = [target.repo]
-    parent = json.loads(_gh("repo", "view", f"{target.host}/{target.repo}", "--json", "parent", host=target.host))[
-        "parent"
-    ]
+    parent = viewed["parent"]
     if parent is not None:
         repos.append(f"{parent['owner']['login']}/{parent['name']}")
-    return repos
+    return PushedRepo(owner=viewed["owner"]["login"], repos_to_search=repos)
 
 
-def _open_pull_requests(*, target: PushTarget, repo: str) -> list[OpenPullRequest]:
-    listed = _gh(
-        "pr",
-        "list",
-        "--repo",
-        f"{target.host}/{repo}",
-        "--head",
-        target.branch,
-        "--state",
-        "open",
-        "--json",
-        "number,url,baseRefName,headRepository",
-        host=target.host,
+def _open_pull_requests(*, target: PushTarget, owner: str, repo: str) -> list[OpenPullRequest]:
+    # GitHub matches the head by its owner as well as its branch, so a same-named branch in someone else's fork isn't
+    # listed, and --paginate --slurp returns every page, as a list of pages
+    pages = json.loads(
+        _gh(
+            "api",
+            "--hostname",
+            target.host,
+            "--method",
+            "GET",
+            f"repos/{repo}/pulls",
+            "-f",
+            "state=open",
+            "-f",
+            f"head={owner}:{target.branch}",
+            "--paginate",
+            "--slurp",
+            host=target.host,
+        )
     )
     pull_requests: list[OpenPullRequest] = []
-    for entry in json.loads(listed):
-        if entry["headRepository"] is None:
+    for entry in (entry for page in pages for entry in page):
+        head_repo = entry["head"]["repo"]
+        if head_repo is None:
             # the pull request's fork was deleted, so its head can't be the branch being pushed
             continue
-        if not _same_repo(entry["headRepository"]["nameWithOwner"], target.repo):
+        if not _same_repo(head_repo["full_name"], target.repo):
             continue
-        pull_requests.append(OpenPullRequest(repo=repo, number=entry["number"], base=entry["baseRefName"]))
+        pull_requests.append(OpenPullRequest(repo=repo, number=entry["number"], base=entry["base"]["ref"]))
     return pull_requests
 
 
@@ -182,8 +197,9 @@ def _refusal() -> str | None:
         # new repository's first push, which can't have a pull request
         return None
     target = _push_target(remote_ref=remote_ref)
-    for repo in _repos_to_search(target):
-        for pull_request in _open_pull_requests(target=target, repo=repo):
+    pushed_repo = _pushed_repo(target)
+    for repo in pushed_repo.repos_to_search:
+        for pull_request in _open_pull_requests(target=target, owner=pushed_repo.owner, repo=repo):
             base_tip = _base_tip(target=target, pull_request=pull_request)
             if not _contains(commit=commit, ancestor=base_tip):
                 return _behind_message(target=target, pull_request=pull_request)

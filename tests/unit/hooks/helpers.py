@@ -205,31 +205,36 @@ def run_hook(
     )
 
 
-def pr_list_args(*, repo: GitHubRepo, branch: str) -> list[str]:
+def pr_list_args(*, repo: GitHubRepo, head_owner: str, branch: str) -> list[str]:
     return [
-        "pr",
-        "list",
-        "--repo",
-        f"{GITHUB_HOST}/{repo.slug}",
-        "--head",
-        branch,
-        "--state",
-        "open",
-        "--json",
-        "number,url,baseRefName,headRepository",
+        "api",
+        "--hostname",
+        GITHUB_HOST,
+        "--method",
+        "GET",
+        f"repos/{repo.slug}/pulls",
+        "-f",
+        "state=open",
+        "-f",
+        f"head={head_owner}:{branch}",
+        "--paginate",
+        "--slurp",
     ]
 
 
-def respond_pull_requests(*, fake_gh: FakeGh, repo: GitHubRepo, branch: str, entries: list[dict[str, object]]) -> None:
-    fake_gh.respond(args=pr_list_args(repo=repo, branch=branch), stdout=json.dumps(entries))
+def respond_pull_requests(
+    *, fake_gh: FakeGh, repo: GitHubRepo, head_owner: str, branch: str, pages: list[list[dict[str, object]]]
+) -> None:
+    """Answer the open pull request lookup in `repo` for `head_owner:branch`, as `--paginate --slurp` does: a list of pages."""
+    fake_gh.respond(args=pr_list_args(repo=repo, head_owner=head_owner, branch=branch), stdout=json.dumps(pages))
 
 
 def pull_request_entry(*, number: int, url: str, base: str, head: GitHubRepo | None) -> dict[str, object]:
-    """Return a pull request as `gh pr list` reports it; a `head` of None is a pull request whose fork was deleted."""
-    head_repository = None
+    """Return a pull request as GitHub's REST API lists it; a `head` of None is a pull request whose fork was deleted."""
+    head_repo = None
     if head is not None:
-        head_repository = {"nameWithOwner": head.slug}
-    return {"number": number, "url": url, "baseRefName": base, "headRepository": head_repository}
+        head_repo = {"full_name": head.slug}
+    return {"number": number, "html_url": url, "base": {"ref": base}, "head": {"repo": head_repo}}
 
 
 def base_tip_args(*, repo: GitHubRepo, base: str) -> list[str]:
@@ -241,11 +246,14 @@ def respond_base_tip(*, fake_gh: FakeGh, repo: GitHubRepo, base: str, sha: str) 
 
 
 def repo_view_args(repo: GitHubRepo) -> list[str]:
-    return ["repo", "view", f"{GITHUB_HOST}/{repo.slug}", "--json", "parent"]
+    return ["repo", "view", f"{GITHUB_HOST}/{repo.slug}", "--json", "owner,parent"]
 
 
-def respond_parent(*, fake_gh: FakeGh, repo: GitHubRepo, parent: GitHubRepo | None) -> None:
-    answer: dict[str, object] = {"parent": None}
+def respond_parent(
+    *, fake_gh: FakeGh, repo: GitHubRepo, parent: GitHubRepo | None, owner_login: str | None = None
+) -> None:
+    """Answer `gh repo view` for `repo`: its owner's login as GitHub spells it (by default as `repo` does), and its parent."""
+    answer: dict[str, object] = {"owner": {"login": repo.owner if owner_login is None else owner_login}, "parent": None}
     if parent is not None:
-        answer = {"parent": {"name": parent.name, "owner": {"login": parent.owner}}}
+        answer["parent"] = {"name": parent.name, "owner": {"login": parent.owner}}
     fake_gh.respond(args=repo_view_args(repo), stdout=json.dumps(answer))
