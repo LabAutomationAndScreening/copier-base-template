@@ -104,7 +104,7 @@ behind the awaited commit means the push isn't registered yet, so the wait goes 
 A failed or timed-out gh call only costs that poll, so a passing network blip or GitHub 5xx doesn't end the wait.
 
 A cancelled job or check counts as a failure in both modes, including one that a `concurrency: cancel-in-progress`
-group cancels in favour of a duplicate run of the same commit, so CI that cancels duplicates that way would report
+group cancels in favor of a duplicate run of the same commit, so CI that cancels duplicates that way would report
 CHECKS_FAILED while the duplicate passes.
 
 gh calls prefer the login `gh auth login` stored over GITHUB_TOKEN/GH_TOKEN, because the GITHUB_TOKEN a codespace
