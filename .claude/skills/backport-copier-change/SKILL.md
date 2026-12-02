@@ -226,7 +226,9 @@ on), as it is. Its `behind_default` counts the commits the branch lacks from its
 when it is above 0, run `update-branch` on that checkout (with `--chain`) before anything else,
 so the pulls and their CI land on today's default branch. When the branch already has an open PR,
 pause its AI reviewer first (`$BP pause`, as in Step 7.2), since the merge brings nothing of the
-PR's own to review, and settle any conflicts as in Step 7.1. Track each repo's checkout path,
+PR's own to review, and settle any conflicts as in Step 7.1. Once `update-branch` has pushed the
+merge, post the reviewer's resume command (for CodeRabbit, `@coderabbitai resume`), so the pushes
+that follow are reviewed. Track each repo's checkout path,
 commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
 never before it. A later session reruns `checkout` with the same branch and a path in its own
 scratchpad, which resumes the pushed branch (see Resuming).
