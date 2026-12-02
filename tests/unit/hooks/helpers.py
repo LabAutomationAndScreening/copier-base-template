@@ -4,12 +4,14 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from dataclasses import replace
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 HOOK_SCRIPT = PROJECT_ROOT / ".config" / "hooks" / "check_pr_branch_up_to_date.py"
 REMOTE_NAME = "origin"
 GITHUB_HOST = "github.com"
+WITHOUT_DOT_GIT = "-without-dot-git"
 
 # a global or system git config (a hooks path, commit signing, a default branch) would change what these repos do
 _GIT_ENV = os.environ | {
@@ -60,7 +62,8 @@ class GitHubRepo:
     owner: str
     name: str
     # which of git's URL forms the push remote uses for this repo: "https", "scp-style-ssh", "ssh-url", or
-    # "local-path" for a remote that isn't on GitHub
+    # "local-path" for a remote that isn't on GitHub; with a "-without-dot-git" suffix, the URL leaves off the ".git"
+    # GitHub doesn't require, as a GitHub Codespace's clone does
     url_form: str = "https"
 
     @property
@@ -69,6 +72,9 @@ class GitHubRepo:
 
     @property
     def url(self) -> str:
+        if self.url_form.endswith(WITHOUT_DOT_GIT):
+            with_dot_git = replace(self, url_form=self.url_form.removesuffix(WITHOUT_DOT_GIT)).url
+            return with_dot_git.removesuffix(".git")
         if self.url_form == "scp-style-ssh":
             return f"git@{GITHUB_HOST}:{self.slug}.git"
         if self.url_form == "ssh-url":

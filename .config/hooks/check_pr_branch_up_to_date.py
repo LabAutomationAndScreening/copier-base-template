@@ -27,8 +27,9 @@ from dataclasses import dataclass
 
 HOOK_ID = "pr-branch-up-to-date"
 BRANCH_REF_PREFIX = "refs/heads/"
-# https://host/owner/name.git, ssh://git@host/owner/name.git and git@host:owner/name.git
-GITHUB_REMOTE_URL = re.compile(r"^(?:https://|ssh://git@|git@)(?P<host>[^/:]+)[/:](?P<slug>[^/]+/[^/]+?)\.git$")
+# https://host/owner/name.git, ssh://git@host/owner/name.git and git@host:owner/name.git, each also without the .git,
+# which GitHub doesn't require (a GitHub Codespace clones without it)
+GITHUB_REMOTE_URL = re.compile(r"^(?:https://|ssh://git@|git@)(?P<host>[^/:]+)[/:](?P<slug>[^/]+/[^/]+?)(?:\.git)?$")
 
 
 SKIP_INSTRUCTIONS = (

@@ -10,6 +10,7 @@ from .helpers import GITHUB_HOST
 from .helpers import HOOK_SCRIPT
 from .helpers import PROJECT_ROOT
 from .helpers import REMOTE_NAME
+from .helpers import WITHOUT_DOT_GIT
 from .helpers import FakeGh
 from .helpers import GitHubRepo
 from .helpers import Repos
@@ -96,11 +97,14 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
     @pytest.mark.parametrize(
         "url_form",
         [
-            pytest.param("scp-style-ssh", id="git@host:owner/name"),
-            pytest.param("ssh-url", id="ssh://git@host/owner/name"),
+            pytest.param("scp-style-ssh", id="git@host:owner/name.git"),
+            pytest.param("ssh-url", id="ssh://git@host/owner/name.git"),
+            pytest.param(f"https{WITHOUT_DOT_GIT}", id="https://host/owner/name"),
+            pytest.param(f"scp-style-ssh{WITHOUT_DOT_GIT}", id="git@host:owner/name"),
+            pytest.param(f"ssh-url{WITHOUT_DOT_GIT}", id="ssh://git@host/owner/name"),
         ],
     )
-    def test_When_its_base_moved_on_and_the_remote_uses_an_ssh_url__Then_the_push_is_refused_naming_the_pull_request(
+    def test_When_its_base_moved_on_and_the_remote_uses_another_url_form__Then_the_push_is_refused_naming_the_pull_request(
         self, url_form: str
     ):
         moved_tip = move_base_on(self.repos)
