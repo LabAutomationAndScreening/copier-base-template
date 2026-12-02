@@ -354,21 +354,28 @@ tell the user. If the review instead reports its findings inline, write that arr
     comment on, so list it in the Step 6 report instead.
 
   Once every one to add is in, set `stage` to `set-aside-added` in `run.json`,
-  before asking anything: from then on a resume must not add them again. Still ask the "settled since the review"
-  question. Offer as candidates to drop any finding that repeats a decision or an open thread from the brief's
-  review state, with the thread's URL as evidence. Also offer as candidates to drop any finding whose fix a
-  `TODO` at the reviewed commit already defers (search the finding's file with `git grep -n TODO <reviewed
-  commit> -- <file>`) and that doesn't make the "Overrides TODO" case from the brief, quoting the `TODO`.
-  Offer as candidates to add the reply's "Known, not raised" items the reviewer marked for a fresh decision,
-  with its reason and the thread, decision or `TODO` that left each out; skip any already in `<findings_file>`
-  (a resumed run may have added it). Don't offer one that is an open thread on this PR (one the brief lists as
-  already raised): a finding would only repeat that thread, which this step offers to drop. The fresh decision
-  belongs in a reply on the thread, so say in the question, with the thread's URL and the reviewer's reason,
-  that it stays there, and list it in the Step 6 report for `/address-pr-comments`. Add each one the user
-  picks with its exact line at the reviewed commit, and the reply's failure scenario for it, and start its `summary` with "Left out by the reviewer as <its
-  reason>; added at the user's request." followed by "A verifier confirmed it." or "A verifier reproduced it."
-  when the reply says so, then the reply's summary of it. Never call one
-  "Unverified": it was checked and found real, and only the decision to leave it out is being revisited.
+  before asking anything: from then on a resume must not add them again. Don't ask its "settled since the
+  review" question. This skill ran the review itself in Step 3, minutes ago, with a brief that gave the reviewer
+  every thread and bead decision, so nothing is likely to have been settled in between. Step 6's
+  preview shows every finding, and its **Edit first** drops or rewords any the author knows to be wrong, which
+  covers anything else the question could catch. Instead, collect for Step 6:
+  - candidates to drop: any finding that repeats a decision or an open thread from the brief's review state,
+    with the thread's URL as evidence, and any finding whose fix a `TODO` at the reviewed commit already
+    defers (search the finding's file with `git grep -n TODO <reviewed commit> -- <file>`) and that doesn't
+    make the "Overrides TODO" case from the brief, quoting the `TODO`;
+  - the reply's "Known, not raised" items the reviewer marked for a fresh decision that are open threads on
+    this PR (ones the brief lists as already raised). A finding would only repeat that thread, so don't offer
+    one as a candidate to add: the fresh decision belongs in a reply on the thread. List it in Step 6 with the
+    thread's URL and the reviewer's reason, and in the Step 6 report for `/address-pr-comments`.
+
+  Ask a question here only when the reply has other "Known, not raised" items the reviewer marked for a fresh
+  decision, skipping any already in `<findings_file>` (a resumed run may have added it): adding a finding is a
+  choice the preview can't show. Offer them as candidates to add, with its reason and the thread, decision or
+  `TODO` that left each out. Add each one the user picks with its exact line at the reviewed commit, and the
+  reply's failure scenario for it, and start its `summary` with "Left out by the reviewer as <its reason>; added
+  at the user's request." followed by "A verifier confirmed it." or "A verifier reproduced it." when the reply
+  says so, then the reply's summary of it. Never call one "Unverified": it was checked and found real, and only
+  the decision to leave it out is being revisited.
 - **Step 4**: also relate findings through the split context, for example one finding about this layer's code
   and another about a later layer that depends on it. In `summary`, list the reply's "Known, not raised"
   items the user didn't add as findings under "known, not raised here" and its "Refuted" items under
@@ -381,6 +388,11 @@ tell the user. If the review instead reports its findings inline, write that arr
   the reviewer set none aside), the number of known
   items the user chose to add, and the brief's absolute path. If its `pr_base` isn't the reviewed base, say so and list the base's new commits
   (`git log --oneline <reviewed base>..<pr_base>`), so the user can judge whether to review again first.
+  `<approval_file>` and the response text also list, before the preview, the candidates to drop that Step 3
+  collected, each with its evidence, and the marked known items left on their open threads. For each candidate
+  the user drops through **Edit first**, remove it from `<findings_file>` and add one line for it under "Known,
+  not raised here" in `summary`, with the thread URL, decision or quoted `TODO`, so nobody re-raises it; then
+  re-run Step 5 and ask again.
 - **Step 7**: once the script reports success, set `stage` to `posted` in `run.json`, so `run.json` alone says
   the run finished.
 
