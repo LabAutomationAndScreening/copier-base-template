@@ -27,6 +27,7 @@ has to be installed and logged in: when it can't answer, the push is refused, so
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -202,7 +203,7 @@ def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str
         f"Refusing to push {target.branch}: its open pull request #{pull_request.number} is behind {pull_request.base}.\n"
         "\n"
         f"To fix it, merge {pull_request.base} in and push again:\n"
-        f"    git fetch {fetch_from} {pull_request.base}\n"
+        f"    git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}\n"
         "    git merge FETCH_HEAD\n"
         "    git push\n"
         "\n" + SKIP_INSTRUCTIONS
@@ -215,7 +216,7 @@ def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> st
         f"{pull_request.base}, the base of its open pull request #{pull_request.number}.\n"
         "\n"
         "To fix it, fetch the rest of the history and push again:\n"
-        f"    git fetch --unshallow {os.environ['PRE_COMMIT_REMOTE_NAME']}\n"
+        f"    git fetch --unshallow {shlex.quote(os.environ['PRE_COMMIT_REMOTE_NAME'])}\n"
         "    git push\n"
         "\n" + SKIP_INSTRUCTIONS
     )

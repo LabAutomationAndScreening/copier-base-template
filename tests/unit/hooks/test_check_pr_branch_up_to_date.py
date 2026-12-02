@@ -295,6 +295,44 @@ class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAUrlReservedCharacte
         assert result.returncode == 0, result.stderr
 
 
+class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAShellSpecialCharacter:
+    def test_When_its_base_moved_on__Then_the_refusal_s_fetch_command_quotes_the_base(
+        self, faker: Faker, tmp_path: Path
+    ):
+        # unquoted, a shell would expand "$" in a pasted command and fetch some other branch
+        base = f"{_random_branch_name()}-$USER"
+        repos = make_repos(root=tmp_path, base=base, branch=_random_branch_name())
+        fake_gh = make_fake_gh(root=tmp_path)
+        github_repo = _random_github_repo(faker)
+        respond_parent(fake_gh=fake_gh, repo=github_repo, parent=None)
+        respond_pull_requests(
+            fake_gh=fake_gh,
+            repo=github_repo,
+            head_owner=github_repo.owner,
+            branch=repos.branch,
+            pages=[
+                [
+                    pull_request_entry(
+                        number=faker.random_int(min=1, max=99999), url=faker.url(), base=base, head=github_repo
+                    )
+                ]
+            ],
+        )
+        moved_tip = move_base_on(repos)
+        respond_base_tip(fake_gh=fake_gh, repo=github_repo, base=base, sha=moved_tip)
+
+        result = run_hook(
+            repos=repos,
+            fake_gh=fake_gh,
+            pushed_to=github_repo,
+            commit_pushed=_branch_tip(repos),
+            remote_ref=_branch_ref(repos),
+        )
+
+        assert result.returncode == 1
+        assert f"git fetch {REMOTE_NAME} '{base}'\n" in result.stderr
+
+
 class TestGivenTheBranchHasNoOpenPullRequest:
     def test_When_its_base_moved_on__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):
         repos = make_repos(root=tmp_path, base=_random_branch_name(), branch=_random_branch_name())
