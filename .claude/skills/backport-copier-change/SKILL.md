@@ -300,7 +300,11 @@ For each next repo in the chain file's order, each pulling its own parent templa
    `behind_default` above 0, the default branch moved during the backport: run `update-branch`
    (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
    repo pulls. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
-   instead: merge the default branch in as the hook says, then `push` and `ci`. Leave the PR's AI
+   instead: merge the default branch in as the hook says, then `push` and `ci`. When `push`
+   reports `behind_default` null, the fetch after the push failed (`behind_default_error` says
+   why; the push itself went through): once that is fixed, run `checkout` again with the same
+   branch and path, which fetches and reports `behind_default`, and handle that count as above
+   before the next repo pulls. Leave the PR's AI
    reviewer running: the push carries the new pulls, which it has to review anyway. Pause a
    reviewer only for a push that brings nothing of the PR's own, such as a merge of the default
    branch alone (Steps 3 and 7.1) or a re-pin (Step 7.2).
