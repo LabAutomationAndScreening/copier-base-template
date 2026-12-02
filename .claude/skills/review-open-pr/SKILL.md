@@ -239,6 +239,10 @@ Write `<brief>` with facts only, each with its source (a bead ID, a commit, a pa
      mishandles. Name the layer.
    - Report only what a change to this PR's code would fix. A step of the split workflow that hasn't
      happened yet, such as folding this layer's review fixes back into the big branch, isn't a finding.
+   - Treat the types the type checker sees as the contract, whether written as annotations or inferred.
+     Don't report a failure that needs a caller to pass a value the type checker rejects there. Do report
+     one when the code under review itself takes the value in unchecked: parsing it from outside the
+     program, or typing it `Any` or forcing it with `cast`, `as` or `# type: ignore`.
    - Don't raise what is settled or already raised again. That covers the point itself, not the code that
      settled it: a fix made in the commits under review is part of the diff, so review it like any other
      change, and report it if it is incomplete, wrong or brings the problem back. Pass this on with the
