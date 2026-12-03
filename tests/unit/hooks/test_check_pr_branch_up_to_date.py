@@ -175,16 +175,25 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert token not in result.stderr
 
     @pytest.mark.parametrize(
-        "with_user_name",
-        [pytest.param(True, id="user-name-and-token"), pytest.param(False, id="token-as-user-name")],
+        "credentials_form",
+        [
+            pytest.param("user-name-and-token", id="user-name-and-token"),
+            pytest.param("token-as-user-name", id="token-as-user-name"),
+            # git shell-quotes a traced argument holding an apostrophe, so the URL no longer appears as given
+            pytest.param("token-with-an-apostrophe", id="token-with-an-apostrophe"),
+        ],
     )
     def test_When_an_orphan_history_is_pushed_with_git_tracing_on_and_the_remote_with_credentials_cannot_be_listed__Then_the_refusal_names_the_remote_without_them(
-        self, with_user_name: bool
+        self, credentials_form: str
     ):
         # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, so the hook lists the remote to find the branch;
-        # GIT_TRACE=1 makes git write each command it runs, URL included, to the stderr the refusal quotes
+        # GIT_TRACE=1 makes git write each command it runs, URL included, to stderr
         token = _random_token()
-        credentials = f"{_random_user_name()}:{token}" if with_user_name else token
+        credentials = f"{_random_user_name()}:{token}"
+        if credentials_form == "token-as-user-name":
+            credentials = token
+        if credentials_form == "token-with-an-apostrophe":
+            credentials = f"{_random_user_name()}:{token}'{uuid4().hex[:6]}"
         with_credentials = replace(self.github_repo, credentials=credentials)
         shutil.rmtree(self.repos.pushed_to)
 
