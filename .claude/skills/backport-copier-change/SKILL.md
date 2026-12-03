@@ -46,7 +46,7 @@ $BP ai-review --repo R --pr N --checkout P [--noted-hold SHA ...]   # every conf
 $BP pause --repo R --pr N --checkout P   # post each AI reviewer's pause command, wait for its confirmation
 $BP review-watch --chain F --branch B --checkouts DIR [--settled SHA ...] [--noted-hold SHA ...]   # every chain PR's reviews; stops at the first one needing you
 $BP status --chain F --branch B      # snapshot of every chain PR: head, CI, reviewer checks, what awaits an answer
-$BP merge-command --repo R --pr N --checkout P   # refuses while the branch is behind its base; else the commands that mark the PR ready and merge it (auto-merge where allowed), in order
+$BP merge-command --repo R --pr N    # the commands that mark the PR ready and merge it (auto-merge where allowed), in order
 $BP tag --repo R --pr N              # wait for the merge (the repo's wait-for-ci task), then for the tag on the merge commit
 $BP delete-branch --repo R --branch B --checkout P --chain F --downstream D1 --downstream D2   # once every child is re-pinned; one --downstream per child
 $BP update-branch --checkout P --branch B --chain <chain.json> [--finish]   # merge the default branch in and push; conflicts list each file's branch commits, --finish stages the resolved files
@@ -424,17 +424,11 @@ top, one level at a time:
    run `ai-review` once more, then address-pr-comments on the PR (see Helper), which shows
    every open thread, since a reviewer may have written since the last look and a merge never
    starts over an unread finding, and refresh the description (Step 6.1). Then
-   `$BP merge-command --repo R --pr N --checkout <checkout>`: while the branch is behind its
-   base it refuses, so first pause the PR's AI reviewer as for a re-pin (step 2), since a
-   merge of the default branch brings nothing of the PR's own to review and `update-branch`
-   pushes as soon as the merge is clean, then run `update-branch` on the checkout (with
-   `--chain`). When it reports `conflicts` it has pushed nothing: resolve them as in Step 8.1,
-   and before `--finish` show the user each resolved file, how it was resolved and any behavior
-   it changes (Rules: Approval). When any resolution is not minor by Step 6.2, post the
-   reviewer's resume command (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the
-   reviewer sees the merge. Then `ci` on the new head, and the pre-merge check again. Run its
-   `commands` in order, each as its own command. Where the repo allows auto-merge (`auto_merge` in the
-   output), the merge command turns it on, and GitHub merges once the required checks pass.
+   `$BP merge-command --repo R --pr N`, and run its `commands` in order, each as its own
+   command. Where the repo allows auto-merge (`auto_merge` in the output), the merge command
+   turns it on, and GitHub merges once the required checks pass. Whether a branch behind its
+   base may merge is the repo's rule, which GitHub enforces: a merge queue tests the merge
+   itself, and an up-to-date requirement holds the merge, which `tag` reports below.
    If it fails, read `gh pr view N --repo R --json state,mergeStateStatus`: GitHub refuses to
    turn auto-merge on for a PR that has just become mergeable, so a PR still `OPEN` and `CLEAN`
    gets the same command without `--auto`; any other state, stop for the user.
@@ -443,8 +437,17 @@ top, one level at a time:
    the PR doesn't merge, `tag` exits with wait-for-ci's line as its error, naming what holds it:
    `CI_PASSED_MERGE_BLOCKED: reviewDecision=REVIEW_REQUIRED` needs an approval from the user or
    a teammate, so tell the user and run `tag` again once they say it's approved;
-   any other line (`AUTO_MERGE_DISABLED`, `CHECKS_FAILED`, another hold, `CLOSED`, a timeout)
-   means stop and show the user the line.
+   `CI_PASSED_MERGE_BLOCKED: mergeStateStatus=BEHIND` means the base moved since the last push:
+   pause the PR's AI reviewer as for a re-pin (step 2), since a merge of the default branch
+   brings nothing of the PR's own to review and `update-branch` pushes as soon as the merge is
+   clean, then run `update-branch` on the checkout (with `--chain`). When it reports
+   `conflicts` it has pushed nothing: resolve them as in Step 8.1, and before `--finish` show
+   the user each resolved file, how it was resolved and any behavior it changes (Rules:
+   Approval). When any resolution is not minor by Step 6.2, post the reviewer's resume command
+   (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the reviewer sees the merge.
+   Then `ci` on the new head, the pre-merge check again, and `tag` again; any other line
+   (`AUTO_MERGE_DISABLED`, `CHECKS_FAILED`, another hold, `CLOSED`, a timeout) means stop and
+   show the user the line.
 2. **Re-pin its children** as soon as a repo's tag lands: note the child's HEAD, copier-update
    with no `--ref`, then `net-diff --base <the noted sha>`. `only_commit_changed` must be true;
    if not, stop and show the user what else changed. Then pause the child PR's AI reviewer,

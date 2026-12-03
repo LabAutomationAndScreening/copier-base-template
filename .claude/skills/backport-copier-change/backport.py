@@ -80,10 +80,8 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
                                     checks passed, pending and failed, each AI reviewer's check, and
                                     what awaits an answer (inline threads, top-level comments and
                                     review bodies), for a status message to quote
-  merge-command --repo R --pr N --checkout DIR
-                                    refuse while the PR's branch is behind its base; else the
-                                    commands that mark the draft ready and merge it the way the
-                                    repo allows, with auto-merge where the repo allows it, in
+  merge-command --repo R --pr N     the commands that mark the draft ready and merge it the way
+                                    the repo allows, with auto-merge where the repo allows it, in
                                     order, for the agent to run one by one
   tag --repo R --pr N               wait for the PR to merge through the repo's wait-for-ci task,
                                     failing with its result line if it doesn't, then for a tag on
@@ -1782,19 +1780,11 @@ def cmd_merge_command(a: argparse.Namespace) -> dict[str, Any]:
     auto_merge = _gh_json("api", f"repos/{a.repo}", "--jq", "{allowed: (.allow_auto_merge == true)}")["allowed"]
     if auto_merge:
         merge += " --auto"
-    pr = _gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "isDraft,state,baseRefName,headRefName,headRefOid")
+    # whether a branch behind its base may merge is the repo's rule (an up-to-date requirement or a merge queue), which
+    # GitHub enforces on every merge; `tag` reports a merge it holds back
+    pr = _gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "isDraft,state")
     if pr["state"] != "OPEN":
         raise FailError(f"PR {a.pr} is already {pr['state'].lower()}; there is nothing to merge")
-    checkout = Path(a.checkout)
-    base = pr["baseRefName"]
-    _ = _git("fetch", "--quiet", "origin", base, pr["headRefName"], cwd=checkout)
-    behind_by = int(_git("rev-list", "--count", f"{pr['headRefOid']}..refs/remotes/origin/{base}", cwd=checkout))
-    if behind_by:
-        raise FailError(
-            f"PR {a.pr}'s branch is {behind_by} commit(s) behind {base}, so CI never ran on what the merge would "
-            f"produce: pause the PR's AI reviewer, then run update-branch on {checkout}, ci on the new head, then the "
-            "pre-merge check again"
-        )
     draft = pr["isDraft"]
     # `tag` confirms the merge afterwards, since gh pr merge can succeed without printing anything
     steps = [merge]
@@ -2225,10 +2215,6 @@ def _add_github_verbs(add: AddVerb) -> None:
         if name == "tag":
             sp.add_argument(
                 "--merge-only", action="store_true", help="return once merged; for a repo that does not tag on merge"
-            )
-        if name == "merge-command":
-            sp.add_argument(
-                "--checkout", required=True, help="a local checkout of the repo, to check the branch against its base"
             )
         if name == "ai-review":
             _add_reviewer_arguments(sp, checkout_required=False)
