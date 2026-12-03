@@ -495,7 +495,7 @@ def _behind_default(*, checkout: Path, default: str) -> int:
     can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
     """
     _refuse_shallow(checkout=checkout, default=default)
-    return int(_git("rev-list", "--count", f"HEAD..origin/{default}", cwd=checkout).strip())
+    return int(_git("rev-list", "--count", f"HEAD..refs/remotes/origin/{default}", cwd=checkout).strip())
 
 
 def _remote_default_branch(checkout: Path) -> str:
@@ -1820,7 +1820,7 @@ def cmd_merge_command(a: argparse.Namespace) -> dict[str, Any]:
     checkout = Path(a.checkout)
     base = pr["baseRefName"]
     _ = _git("fetch", "--quiet", "origin", base, pr["headRefName"], cwd=checkout)
-    behind_by = int(_git("rev-list", "--count", f"{pr['headRefOid']}..origin/{base}", cwd=checkout))
+    behind_by = int(_git("rev-list", "--count", f"{pr['headRefOid']}..refs/remotes/origin/{base}", cwd=checkout))
     if behind_by:
         raise FailError(
             f"PR {a.pr}'s branch is {behind_by} commit(s) behind {base}, so CI never ran on what the merge would "
