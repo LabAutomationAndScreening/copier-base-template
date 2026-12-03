@@ -2049,6 +2049,8 @@ def cmd_update_branch(a: argparse.Namespace) -> dict[str, Any]:
         if dirty:
             raise FailError(f"{checkout} has uncommitted changes:\n" + "\n".join(dirty))
         _ = _git("fetch", "--quiet", "origin", cwd=checkout)
+        # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since
+        default = _remote_default_branch(checkout)
         _fetch_default(checkout=checkout, default=default)
         unpushed = ""
         if _has_ref(checkout=checkout, ref=f"origin/{a.branch}"):
