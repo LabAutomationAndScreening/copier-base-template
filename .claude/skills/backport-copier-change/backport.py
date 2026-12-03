@@ -475,20 +475,26 @@ def _install_claude_packages(checkout: Path) -> bool:
     return True
 
 
-def _behind_default(*, checkout: Path, default: str) -> int:
-    """Count the commits on origin's default branch, as last fetched, that the checkout's HEAD doesn't have.
+def _refuse_shallow(*, checkout: Path, default: str) -> None:
+    """Refuse a shallow clone, which `_behind_default` can't count in.
 
-    A branch that already existed (resumed by `checkout`, such as one a change was piloted on before its backport)
-    can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
-
-    A shallow clone is refused: git takes its boundary commits for roots, so the count would include default-branch
-    commits the branch already has.
+    Git takes a shallow clone's boundary commits for roots, so the count would include default-branch commits the
+    branch already has.
     """
     if _git("rev-parse", "--is-shallow-repository", cwd=checkout).strip() == "true":
         raise FailError(
             f"{checkout} is a shallow clone, so it can't count the commits it lacks from origin/{default}: run "
             f"`git -C {checkout} fetch --unshallow origin`, then run this again"
         )
+
+
+def _behind_default(*, checkout: Path, default: str) -> int:
+    """Count the commits on origin's default branch, as last fetched, that the checkout's HEAD doesn't have.
+
+    A branch that already existed (resumed by `checkout`, such as one a change was piloted on before its backport)
+    can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
+    """
+    _refuse_shallow(checkout=checkout, default=default)
     return int(_git("rev-list", "--count", f"HEAD..origin/{default}", cwd=checkout).strip())
 
 
@@ -538,6 +544,8 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         _ = _git("fetch", "--quiet", "origin", cwd=source)
         default = _remote_default_branch(source)
         _fetch_default(checkout=source, default=default)
+        # before the worktree exists, so the same command works again once the source is unshallowed
+        _refuse_shallow(checkout=source, default=default)
         _add_worktree(source=source, path=path, branch=a.branch, default=default)
     else:
         path = Path(a.path)
