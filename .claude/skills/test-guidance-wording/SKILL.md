@@ -30,8 +30,9 @@ harness does not have.
   repository's guidance, working-tree edits included, so every arm would see the same text and no two wordings
   could be told apart. The scripts here run `claude -p` with tools off, from a folder outside every repository.
 - **Two kinds of folder.** The experiment lives in `<repo_root>/tmp/guidance-tests/<slug>/`, which is
-  gitignored. Run folders live outside every repository, for example under the session's scratchpad or the
-  system temp directory; the scripts create them and refuse a folder that could leak guidance.
+  gitignored. Run folders live outside every repository, under the system temp directory but not the session's
+  scratchpad, from which the CLI loads no project instructions; the scripts create them and refuse a folder that
+  could leak guidance.
 - **Scripts run by their bare paths from the repo root**, never through an interpreter:
   `.claude/skills/test-guidance-wording/canary.py`, `.claude/skills/test-guidance-wording/arms.py`,
   `.claude/skills/test-guidance-wording/assemble.py`, `.claude/skills/test-guidance-wording/run.py` and
