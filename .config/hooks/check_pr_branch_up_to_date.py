@@ -281,7 +281,8 @@ def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> st
         f"{pull_request.base}, the base of its open pull request #{pull_request.number}.\n"
         "\n"
         "To fix it, fetch the rest of the history and push again:\n"
-        f"    git fetch --unshallow {shlex.quote(os.environ['PRE_COMMIT_REMOTE_NAME'])}\n"
+        # a push straight to a URL hands the hook that URL, credentials included, as the remote's name
+        f"    git fetch --unshallow {shlex.quote(_without_credentials(os.environ['PRE_COMMIT_REMOTE_NAME']))}\n"
         "then repeat your push.\n"
         "\n" + SKIP_INSTRUCTIONS
     )

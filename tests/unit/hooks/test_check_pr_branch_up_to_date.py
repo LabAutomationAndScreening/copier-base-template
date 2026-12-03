@@ -359,9 +359,8 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
 
-    def test_When_pushed_from_a_shallow_clone_that_cannot_see_the_base__Then_the_push_is_refused_saying_to_unshallow_it(
-        self, tmp_path: Path
-    ):
+    def _shallow_clone_with_a_new_commit(self, tmp_path: Path) -> tuple[Path, str]:
+        """Clone the branch at depth 1, so the base's tip is out of its sight, and commit on it."""
         shallow = tmp_path / "shallow"
         base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
         respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=base_tip)
@@ -375,7 +374,12 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
             str(shallow),
             cwd=tmp_path,
         )
-        pushed = commit(repo=shallow, message="on the shallow clone")
+        return shallow, commit(repo=shallow, message="on the shallow clone")
+
+    def test_When_pushed_from_a_shallow_clone_that_cannot_see_the_base__Then_the_push_is_refused_saying_to_unshallow_it(
+        self, tmp_path: Path
+    ):
+        shallow, pushed = self._shallow_clone_with_a_new_commit(tmp_path)
 
         result = run_hook(
             repos=replace(self.repos, work=shallow),
@@ -388,6 +392,27 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert result.returncode == 1
         assert f"    git fetch --unshallow {REMOTE_NAME}\nthen repeat your push.\n" in result.stderr
         assert f"SKIP={_hook_id()} <your git push command>" in result.stderr
+
+    def test_When_pushed_from_a_shallow_clone_straight_to_a_url_with_credentials__Then_the_unshallow_command_names_the_url_without_them(
+        self, tmp_path: Path
+    ):
+        # pushing to a URL rather than a named remote, git hands the hook that URL as the remote's name too
+        token = _random_token()
+        with_credentials = replace(self.github_repo, credentials=f"{_random_user_name()}:{token}")
+        shallow, pushed = self._shallow_clone_with_a_new_commit(tmp_path)
+
+        result = run_hook(
+            repos=replace(self.repos, work=shallow),
+            fake_gh=self.fake_gh,
+            pushed_to=with_credentials,
+            commit_pushed=pushed,
+            remote_ref=_branch_ref(self.repos),
+            extra_env={"PRE_COMMIT_REMOTE_NAME": with_credentials.url},
+        )
+
+        assert result.returncode == 1
+        assert f"    git fetch --unshallow {with_credentials.url_without_credentials}\n" in result.stderr
+        assert token not in result.stderr
 
     def test_When_its_base_moved_on_and_the_remote_url_names_the_repo_before_a_rename__Then_the_push_is_refused_naming_the_pull_request(
         self,
