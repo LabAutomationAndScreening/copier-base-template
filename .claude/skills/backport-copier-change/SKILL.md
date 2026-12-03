@@ -46,7 +46,7 @@ $BP ai-review --repo R --pr N --checkout P [--noted-hold SHA ...]   # every conf
 $BP pause --repo R --pr N --checkout P   # post each AI reviewer's pause command, wait for its confirmation
 $BP review-watch --chain F --branch B --checkouts DIR [--settled SHA ...] [--noted-hold SHA ...]   # every chain PR's reviews; stops at the first one needing you
 $BP status --chain F --branch B      # snapshot of every chain PR: head, CI, reviewer checks, what awaits an answer
-$BP merge-command --repo R --pr N --checkout P   # refuses while the branch is behind its base; else the commands that mark the PR ready and merge it (auto-merge where allowed), in order
+$BP merge-command --repo R --pr N    # the commands that mark the PR ready and merge it (auto-merge where allowed), in order
 $BP tag --repo R --pr N              # wait for the merge (the repo's wait-for-ci task), then for the tag on the merge commit
 $BP delete-branch --repo R --branch B --checkout P --chain F --downstream D1 --downstream D2   # once every child is re-pinned; one --downstream per child
 $BP update-branch --checkout P --branch B --chain <chain.json> [--finish]   # merge the default branch in and push; conflicts list each file's branch commits, --finish stages the resolved files
@@ -220,10 +220,14 @@ $BP checkout --branch <branch> --path <scratchpad>/backport/<name> --worktree-of
 
 Checkouts go under `backport/` in your scratchpad (without one, a new directory outside every
 repo): never a clone someone already works in, never inside another repo. The originating repo
-gets a worktree off its fresh default branch. Track each repo's checkout path, commits, CI run,
-PR and tag in bd, each note written after the verb's JSON confirms the step, never before it. A
-later session reruns `checkout` with the same branch and a path in its own scratchpad, which
-resumes the pushed branch (see Resuming).
+gets a worktree off its fresh default branch. That holds only for a new branch: `checkout`
+resumes a branch that already exists, locally or on origin (such as one the change was piloted
+on), as it is, however far its default branch has moved: once the branch has an open PR, the
+`pr-branch-up-to-date` hook refuses its next push until the default branch is merged in (Step
+5.5). Track each repo's checkout path,
+commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
+never before it. A later session reruns `checkout` with the same branch and a path in its own
+scratchpad, which resumes the pushed branch (see Resuming).
 
 ### Step 4: Make the change in the layer
 
@@ -288,7 +292,13 @@ For each next repo in the chain file's order, each pulling its own parent templa
    A child template's own edit to its rendered files gets Step 4's proof before its commit:
    render with `--vcs-ref HEAD` (without it, copier renders the last tag, not the edit) and
    check the rendered files.
-5. `push`, `ci`. Green means the next repo can pull this repo's new SHA.
+5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. Before the repo's PR
+   is open, nothing checks the branch against its default branch. Once it is open, the
+   `pr-branch-up-to-date` hook refuses a push while the branch lacks the default branch's tip:
+   merge the default branch in as the hook says, then `push` and `ci`. Leave the PR's AI
+   reviewer running: the push carries the new pulls, which it has to review anyway. Pause a
+   reviewer only for a push that brings nothing of the PR's own, such as a merge of the default
+   branch alone (Step 7.1) or a re-pin (Step 7.2).
 
 A repo's steps 1-4 need only its parent's push to be green, so while one sibling's CI runs,
 start the next sibling's pull. Hold the next sibling's push until the running CI is green: a
@@ -368,6 +378,10 @@ For each repo:
        carrying it is pushed here, run address-pr-comments on this PR again to reply on those
        threads, linking the pull commit.
 
+     When the `pr-branch-up-to-date` hook refuses its push, merge the default branch in as the
+     hook says and run address-pr-comments with `--resume` to push and post, with the reviewer
+     left running: the push carries the fixes, which it has to review anyway.
+
      When it reports, run `ci` on the `head` it pushed. The reply is what lets the reviewer
      accept or resolve the finding; an unanswered thread stays flagged. Findings a reviewer
      left in its review's body come as `pulls/reviews` entries, one per review.
@@ -377,8 +391,10 @@ For each repo:
      why (while a review is running, `ai-review` keeps waiting instead). With every earlier finding fixed
      or settled, judge `changed_since_last_review`, which counts only the branch's own commits.
      A **minor** change passes: files a hook regenerated, formatting, comments or prose, a
-     rename, or a fix that does what a reviewer's finding asked, whatever it touches, once the
-     reviewer has accepted or resolved that finding. Only a **substantial** change, one beyond
+     rename, a merge of the default branch without conflicts, or a fix that does what a
+     reviewer's finding asked, whatever it touches, once the reviewer has accepted or resolved
+     that finding. A merge of the default branch with hand-resolved conflicts is minor only when
+     every resolution keeps both sides' changes intact. Only a **substantial** change, one beyond
      what any finding asked (a different approach, new behavior, a new file), needs a review:
      with a `held_back` note, `review-watch` holds that PR until then and stops when the time
      comes (a hold over 10 minutes has already been told to the user as a `long_hold`). Once it
@@ -408,23 +424,37 @@ top, one level at a time:
    run `ai-review` once more, then address-pr-comments on the PR (see Helper), which shows
    every open thread, since a reviewer may have written since the last look and a merge never
    starts over an unread finding, and refresh the description (Step 6.1). Then
-   `$BP merge-command --repo R --pr N --checkout <checkout>`: while the branch is behind its
-   base it refuses, so first pause the PR's AI reviewer as for a re-pin (step 2), since a
-   merge of the default branch brings nothing of the PR's own to review and `update-branch`
-   pushes as soon as the merge is clean, then run `update-branch` on the checkout (with
-   `--chain`), `ci` on the new head, and the pre-merge check again. Run its `commands` in
-   order, each as its own command. Where the repo allows auto-merge (`auto_merge` in the
-   output), the merge command turns it on, and GitHub merges once the required checks pass.
+   `$BP merge-command --repo R --pr N`, and run its `commands` in order, each as its own
+   command. Where the repo allows auto-merge (`auto_merge` in the output), the merge command
+   turns it on, and GitHub merges once the required checks pass. Whether a branch behind its
+   base may merge is the repo's rule, which GitHub enforces: a merge queue tests the merge
+   itself, and an up-to-date requirement holds the merge, which `tag` reports below.
    If it fails, read `gh pr view N --repo R --json state,mergeStateStatus`: GitHub refuses to
    turn auto-merge on for a PR that has just become mergeable, so a PR still `OPEN` and `CLEAN`
-   gets the same command without `--auto`; any other state, stop for the user.
+   gets the same command without `--auto`; a `BEHIND` one (a repo without auto-merge that
+   requires an up-to-date branch) takes the `BEHIND` recovery under `tag` below, then the merge
+   command again; any other state, stop for the user.
    Then start `$BP tag --repo R --pr N` in the background: it waits for the merge, then for the
    tag. Pass `--merge-only` for a repo with no tag-on-merge workflow (often a project). When
    the PR doesn't merge, `tag` exits with wait-for-ci's line as its error, naming what holds it:
    `CI_PASSED_MERGE_BLOCKED: reviewDecision=REVIEW_REQUIRED` needs an approval from the user or
    a teammate, so tell the user and run `tag` again once they say it's approved;
-   any other line (`AUTO_MERGE_DISABLED`, `CHECKS_FAILED`, another hold, `CLOSED`, a timeout)
-   means stop and show the user the line.
+   `CI_PASSED_MERGE_BLOCKED: mergeStateStatus=BEHIND` means the base moved since the last push:
+   pause the PR's AI reviewer as for a re-pin (step 2), since a merge of the default branch
+   brings nothing of the PR's own to review and `update-branch` pushes as soon as the merge is
+   clean, then run `update-branch` on the checkout (with `--chain`). When it reports
+   `conflicts` it has pushed nothing: resolve each file keeping both sides, the PR's own change
+   and what the default branch added (not Step 8.1's rule, which takes the default branch's side
+   only because by then the PR has merged and the default branch holds its change), and before
+   `--finish` show the user each resolved file, how it was resolved and any behavior it changes (Rules:
+   Approval). When any resolution is not minor by Step 6.2, post the reviewer's resume command
+   (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the reviewer sees the merge.
+   Then `ci` on the new head, the pre-merge check again, and `tag` again. The pause covers only
+   that merge, as in step 2: before the repeated pre-merge check pushes anything of the PR's
+   own, such as a fix for a finding, post the resume command, so that push is reviewed; when
+   it pushes nothing, the pause stays. Any other line
+   (`AUTO_MERGE_DISABLED`, `CHECKS_FAILED`, another hold, `CLOSED`, a timeout) means stop and
+   show the user the line.
 2. **Re-pin its children** as soon as a repo's tag lands: note the child's HEAD, copier-update
    with no `--ref`, then `net-diff --base <the noted sha>`. `only_commit_changed` must be true;
    if not, stop and show the user what else changed. Then pause the child PR's AI reviewer,
@@ -436,9 +466,17 @@ top, one level at a time:
    --include-bot-comments`), and hold the push until it comes. The plan approved in Step 2
    covers these pause comments. Pause each PR just before its own push rather than the whole
    level up front, so a plan change mid-stream leaves no paused PR to resume. Then `push`,
-   `ci`. The pre-merge check's `ai-review` then reports `head_not_reviewed`, which a
-   `_commit`-only change passes as minor. A PR whose description tells the reviewer to skip
-   it needs no pause: it reports `ignored`, re-pin or not.
+   `ci`. When the default branch moved while the PR was open, the `pr-branch-up-to-date` hook
+   refuses that push: merge the default branch in as it says, still under the pause, settle
+   any conflicts with the user as in step 1, then `push` and `ci`. The pre-merge check's
+   `ai-review` then reports `head_not_reviewed`, which a `_commit`-only change passes as minor,
+   and a merge of the default branch as Step 6.2 judges it. The pause covers only the re-pin
+   and that merge: before any later push that brings something of the PR's own, such as a fix
+   for the re-pin's CI, post the reviewer's resume command (for CodeRabbit,
+   `@coderabbitai resume`), so that push is reviewed when it lands; the pre-merge check's
+   `ai-review` stays the gate before the merge.
+   A PR whose description tells the reviewer to skip it needs no pause: it reports `ignored`,
+   re-pin or not.
 3. **Delete a template's branch** once every child of it is re-pinned and pushed:
    `$BP delete-branch --repo <template> --branch <branch> --checkout <its checkout> --chain <chain.json> --downstream <child checkout> --downstream <next child's checkout>`,
    one `--downstream` per child.

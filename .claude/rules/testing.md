@@ -40,7 +40,7 @@ Write each test for a reader without your context: someone opening it because it
   6. *(blank line)*
   7. **State capture** — variables extracted from the system under test purely for use in assertions (DOM queries, return values, captured state)
   8. *(blank line)*
-  9. **Assertions**
+  9. **Assertions** — what the test's name claims. Two kinds of assertion come earlier instead: one that only shows the test can't pass vacuously (a precondition held, the action took effect) goes right after the state it checks is captured, before anything else is captured or done; and one a later capture depends on (a status code before parsing the body, a length before indexing) comes just before that capture.
 
   For tests with multiple interaction steps (e.g. E2E or complex flows), repeat the Act → State capture → Assertions cycle, with a blank line between each cycle.
 
