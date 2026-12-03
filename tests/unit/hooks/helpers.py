@@ -191,12 +191,14 @@ def run_hook(  # noqa: PLR0913 # one argument per value pre-commit hands a pre-p
     commit_pushed: str | None,
     remote_ref: str,
     local_ref: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the hook script the way pre-commit's pre-push stage does: in the pushing clone, with its PRE_COMMIT_ vars.
 
     The remote URL names `pushed_to` on GitHub; `fake_gh` answers for GitHub, and git reads only the local clones,
     with that URL mapped to `repos.pushed_to` for any git command that reaches it.
     `local_ref` is the local ref being pushed, by default the one `remote_ref` names, as a plain `git push` has it.
+    `extra_env` is anything else the pushing shell has set, such as a git tracing variable.
     """
     env = _GIT_ENV | {
         "GIT_CONFIG_COUNT": "1",
@@ -211,6 +213,8 @@ def run_hook(  # noqa: PLR0913 # one argument per value pre-commit hands a pre-p
     }
     if commit_pushed is not None:
         env["PRE_COMMIT_TO_REF"] = commit_pushed
+    if extra_env is not None:
+        env |= extra_env
     return subprocess.run(  # noqa: S603 # our own hook script
         [sys.executable, str(HOOK_SCRIPT)],
         cwd=repos.work,

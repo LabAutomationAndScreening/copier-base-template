@@ -290,7 +290,10 @@ def _remote_has_branch(remote_ref: str) -> bool:
         return True
     if listed.returncode == 2:  # noqa: PLR2004 # git ls-remote --exit-code's status for "no matching ref"
         return False
-    raise CheckError(f"`git ls-remote {_without_credentials(remote)} {remote_ref}` failed:\n{listed.stderr.strip()}")
+    shown_remote = _without_credentials(remote)
+    # git's own messages leave credentials out, but with GIT_TRACE set it writes the command it ran, URL included
+    stderr = listed.stderr.strip().replace(remote, shown_remote)
+    raise CheckError(f"`git ls-remote {shown_remote} {remote_ref}` failed:\n{stderr}")
 
 
 def _pushed_commit(remote_ref: str) -> str | None:

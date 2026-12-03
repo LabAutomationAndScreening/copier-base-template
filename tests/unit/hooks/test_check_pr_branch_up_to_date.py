@@ -174,12 +174,18 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert f"git fetch {with_credentials.url_without_credentials} {self.repos.base}\n" in result.stderr
         assert token not in result.stderr
 
-    def test_When_an_orphan_history_is_pushed_and_the_remote_with_credentials_cannot_be_listed__Then_the_refusal_names_the_remote_without_them(
-        self,
+    @pytest.mark.parametrize(
+        "with_user_name",
+        [pytest.param(True, id="user-name-and-token"), pytest.param(False, id="token-as-user-name")],
+    )
+    def test_When_an_orphan_history_is_pushed_with_git_tracing_on_and_the_remote_with_credentials_cannot_be_listed__Then_the_refusal_names_the_remote_without_them(
+        self, with_user_name: bool
     ):
-        # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, so the hook lists the remote to find the branch
+        # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, so the hook lists the remote to find the branch;
+        # GIT_TRACE=1 makes git write each command it runs, URL included, to the stderr the refusal quotes
         token = _random_token()
-        with_credentials = replace(self.github_repo, credentials=f"{_random_user_name()}:{token}")
+        credentials = f"{_random_user_name()}:{token}" if with_user_name else token
+        with_credentials = replace(self.github_repo, credentials=credentials)
         shutil.rmtree(self.repos.pushed_to)
 
         result = run_hook(
@@ -188,6 +194,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
             pushed_to=with_credentials,
             commit_pushed=None,
             remote_ref=_branch_ref(self.repos),
+            extra_env={"GIT_TRACE": "1"},
         )
 
         assert result.returncode == 1
