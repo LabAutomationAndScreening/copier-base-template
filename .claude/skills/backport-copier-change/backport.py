@@ -2049,6 +2049,7 @@ def cmd_update_branch(a: argparse.Namespace) -> dict[str, Any]:
         if dirty:
             raise FailError(f"{checkout} has uncommitted changes:\n" + "\n".join(dirty))
         _ = _git("fetch", "--quiet", "origin", cwd=checkout)
+        _fetch_default(checkout=checkout, default=default)
         unpushed = ""
         if _has_ref(checkout=checkout, ref=f"origin/{a.branch}"):
             unpushed = _git("log", "--oneline", f"origin/{a.branch}..HEAD", cwd=checkout).strip()
