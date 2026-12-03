@@ -243,21 +243,14 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         # GitHub matches owner and repo names in any case, so the remote URL may not use the case gh reports
         url_cased = replace(self.github_repo, owner=self.github_repo.owner.upper(), name=self.github_repo.name.upper())
         moved_tip = move_base_on(self.repos)
-        respond_parent(fake_gh=self.fake_gh, repo=url_cased, parent=None, owner_login=self.github_repo.owner)
-        respond_pull_requests(
+        respond_parent(
             fake_gh=self.fake_gh,
             repo=url_cased,
-            head_owner=self.github_repo.owner,
-            branch=self.repos.branch,
-            pages=[
-                [
-                    pull_request_entry(
-                        number=self.pr_number, url=self.pr_url, base=self.repos.base, head=self.github_repo
-                    )
-                ]
-            ],
+            parent=None,
+            owner_login=self.github_repo.owner,
+            name=self.github_repo.name,
         )
-        respond_base_tip(fake_gh=self.fake_gh, repo=url_cased, base=self.repos.base, sha=moved_tip)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
 
         result = run_hook(
             repos=self.repos,
@@ -394,6 +387,26 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert result.returncode == 1
         assert f"    git fetch --unshallow {REMOTE_NAME}\nthen repeat your push.\n" in result.stderr
         assert f"SKIP={_hook_id()} <your git push command>" in result.stderr
+
+    def test_When_its_base_moved_on_and_the_remote_url_names_the_repo_before_a_rename__Then_the_push_is_refused_naming_the_pull_request(
+        self,
+    ):
+        # gh follows GitHub's redirect from a renamed repo's old name and answers with the current one
+        before_rename = replace(self.github_repo, name=f"repo-{uuid4().hex[:8]}")
+        moved_tip = move_base_on(self.repos)
+        respond_parent(fake_gh=self.fake_gh, repo=before_rename, parent=None, name=self.github_repo.name)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=before_rename,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
 
 
 class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAUrlReservedCharacter:

@@ -274,14 +274,26 @@ def respond_base_tip(*, fake_gh: FakeGh, repo: GitHubRepo, base: str, sha: str) 
 
 
 def repo_view_args(repo: GitHubRepo) -> list[str]:
-    return ["repo", "view", f"{GITHUB_HOST}/{repo.slug}", "--json", "owner,parent"]
+    return ["repo", "view", f"{GITHUB_HOST}/{repo.slug}", "--json", "owner,name,parent"]
 
 
 def respond_parent(
-    *, fake_gh: FakeGh, repo: GitHubRepo, parent: GitHubRepo | None, owner_login: str | None = None
+    *,
+    fake_gh: FakeGh,
+    repo: GitHubRepo,
+    parent: GitHubRepo | None,
+    owner_login: str | None = None,
+    name: str | None = None,
 ) -> None:
-    """Answer `gh repo view` for `repo`: its owner's login as GitHub spells it (by default as `repo` does), and its parent."""
-    answer: dict[str, object] = {"owner": {"login": repo.owner if owner_login is None else owner_login}, "parent": None}
+    """Answer `gh repo view` for `repo` with its owner's login and its name as GitHub has them, and its parent.
+
+    The login and name default to `repo`'s; GitHub answers with its own spelling and, for a renamed repo, the new name.
+    """
+    answer: dict[str, object] = {
+        "owner": {"login": repo.owner if owner_login is None else owner_login},
+        "name": repo.name if name is None else name,
+        "parent": None,
+    }
     if parent is not None:
         answer["parent"] = {"name": parent.name, "owner": {"login": parent.owner}}
     fake_gh.respond(args=repo_view_args(repo), stdout=json.dumps(answer))

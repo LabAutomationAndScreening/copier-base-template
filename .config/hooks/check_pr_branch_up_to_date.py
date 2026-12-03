@@ -36,6 +36,7 @@ import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
+from dataclasses import replace
 from urllib.parse import quote
 
 HOOK_ID = "pr-branch-up-to-date"
@@ -134,18 +135,24 @@ def _same_repo(slug: str, other: str) -> bool:
 class PushedRepo:
     # the owner's login as GitHub spells it, whatever case the remote URL uses
     owner: str
+    # owner/name as GitHub has it now: a remote URL may still name a renamed repo by its old name, which GitHub
+    # redirects, while pull requests report the new one
+    repo: str
     # the repos whose open pull requests may have the pushed branch as their head: the pushed repo, and its parent
     # when it is a fork
     repos_to_search: list[str]
 
 
 def _pushed_repo(target: PushTarget) -> PushedRepo:
-    viewed = json.loads(_gh("repo", "view", f"{target.host}/{target.repo}", "--json", "owner,parent", host=target.host))
-    repos = [target.repo]
+    viewed = json.loads(
+        _gh("repo", "view", f"{target.host}/{target.repo}", "--json", "owner,name,parent", host=target.host)
+    )
+    current = f"{viewed['owner']['login']}/{viewed['name']}"
+    repos = [current]
     parent = viewed["parent"]
     if parent is not None:
         repos.append(f"{parent['owner']['login']}/{parent['name']}")
-    return PushedRepo(owner=viewed["owner"]["login"], repos_to_search=repos)
+    return PushedRepo(owner=viewed["owner"]["login"], repo=current, repos_to_search=repos)
 
 
 def _open_pull_requests(*, target: PushTarget, owner: str, repo: str) -> list[OpenPullRequest]:
@@ -331,6 +338,7 @@ def _refusal() -> str | None:
         return None
     target = _push_target(remote_ref=remote_ref)
     pushed_repo = _pushed_repo(target)
+    target = replace(target, repo=pushed_repo.repo)
     for repo in pushed_repo.repos_to_search:
         for pull_request in _open_pull_requests(target=target, owner=pushed_repo.owner, repo=repo):
             base_tip = _base_tip(target=target, pull_request=pull_request)
