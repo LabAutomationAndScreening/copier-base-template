@@ -443,8 +443,10 @@ top, one level at a time:
    pause the PR's AI reviewer as for a re-pin (step 2), since a merge of the default branch
    brings nothing of the PR's own to review and `update-branch` pushes as soon as the merge is
    clean, then run `update-branch` on the checkout (with `--chain`). When it reports
-   `conflicts` it has pushed nothing: resolve them as in Step 8.1, and before `--finish` show
-   the user each resolved file, how it was resolved and any behavior it changes (Rules:
+   `conflicts` it has pushed nothing: resolve each file keeping both sides, the PR's own change
+   and what the default branch added (not Step 8.1's rule, which takes the default branch's side
+   only because by then the PR has merged and the default branch holds its change), and before
+   `--finish` show the user each resolved file, how it was resolved and any behavior it changes (Rules:
    Approval). When any resolution is not minor by Step 6.2, post the reviewer's resume command
    (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the reviewer sees the merge.
    Then `ci` on the new head, the pre-merge check again, and `tag` again. The pause covers only
