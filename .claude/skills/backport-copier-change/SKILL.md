@@ -447,7 +447,10 @@ top, one level at a time:
    the user each resolved file, how it was resolved and any behavior it changes (Rules:
    Approval). When any resolution is not minor by Step 6.2, post the reviewer's resume command
    (for CodeRabbit, `@coderabbitai resume`) before `--finish`, so the reviewer sees the merge.
-   Then `ci` on the new head, the pre-merge check again, and `tag` again; any other line
+   Then `ci` on the new head, the pre-merge check again, and `tag` again. The pause covers only
+   that merge, as in step 2: before the repeated pre-merge check pushes anything of the PR's
+   own, such as a fix for a finding, post the resume command, so that push is reviewed; when
+   it pushes nothing, the pause stays. Any other line
    (`AUTO_MERGE_DISABLED`, `CHECKS_FAILED`, another hold, `CLOSED`, a timeout) means stop and
    show the user the line.
 2. **Re-pin its children** as soon as a repo's tag lands: note the child's HEAD, copier-update
