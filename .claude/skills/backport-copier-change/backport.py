@@ -484,7 +484,7 @@ def _refuse_shallow(*, checkout: Path, default: str) -> None:
     if _git("rev-parse", "--is-shallow-repository", cwd=checkout).strip() == "true":
         raise FailError(
             f"{checkout} is a shallow clone, so it can't count the commits it lacks from origin/{default}: run "
-            f"`git -C {checkout} fetch --unshallow origin`, then run this again"
+            f"`git -C {shlex.quote(str(checkout))} fetch --unshallow origin`, then run this again"
         )
 
 
