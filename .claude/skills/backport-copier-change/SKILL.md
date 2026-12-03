@@ -431,7 +431,9 @@ top, one level at a time:
    itself, and an up-to-date requirement holds the merge, which `tag` reports below.
    If it fails, read `gh pr view N --repo R --json state,mergeStateStatus`: GitHub refuses to
    turn auto-merge on for a PR that has just become mergeable, so a PR still `OPEN` and `CLEAN`
-   gets the same command without `--auto`; any other state, stop for the user.
+   gets the same command without `--auto`; a `BEHIND` one (a repo without auto-merge that
+   requires an up-to-date branch) takes the `BEHIND` recovery under `tag` below, then the merge
+   command again; any other state, stop for the user.
    Then start `$BP tag --repo R --pr N` in the background: it waits for the merge, then for the
    tag. Pass `--merge-only` for a repo with no tag-on-merge workflow (often a project). When
    the PR doesn't merge, `tag` exits with wait-for-ci's line as its error, naming what holds it:
