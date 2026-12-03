@@ -560,6 +560,8 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
             _ = _run(cmd=["gh", "repo", "clone", a.repo, str(path)])
         default = _remote_default_branch(path)
         _fetch_default(checkout=path, default=default)
+        # before the branch is switched to or created, so a rerun once unshallowed starts it from the refreshed default
+        _refuse_shallow(checkout=path, default=default)
         if _has_ref(checkout=path, ref=f"refs/heads/{a.branch}"):
             _ = _git("switch", a.branch, cwd=path)
         elif _has_ref(checkout=path, ref=f"refs/remotes/origin/{a.branch}"):
