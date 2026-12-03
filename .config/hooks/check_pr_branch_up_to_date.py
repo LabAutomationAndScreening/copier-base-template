@@ -20,8 +20,13 @@ The pull requests are looked up in the repo being pushed to and, when it is a fo
 whose head is the branch in the repo being pushed to count: a pull request from a same-named branch in someone else's
 fork is not this one. The base's tip is read from the pull request's own repo, so a fork's stale copy of the base
 doesn't hide that the branch is behind. A shallow clone can't show whether the commit contains that tip, so its push
-is refused with a note to fetch the full history instead. Everything about GitHub goes through the GitHub CLI, which
-has to be installed and logged in: when it can't answer, the push is refused, so the check is never skipped silently.
+is refused with a note to fetch the full history instead. If that refusal gets in the way often for people who work in
+shallow clones on purpose, a way to check such a push without the history: ask GitHub whether the pull request's
+current head already contains the base (a compare of the base with the head), and check locally that the pushed
+commit only adds commits on top of that head; let the push through when both hold, and refuse it otherwise.
+
+Everything about GitHub goes through the GitHub CLI, which has to be installed and logged in: when it can't answer,
+the push is refused, so the check is never skipped silently.
 """
 
 import json
