@@ -470,7 +470,11 @@ top, one level at a time:
    refuses that push: merge the default branch in as it says, still under the pause, settle
    any conflicts with the user as in step 1, then `push` and `ci`. The pre-merge check's
    `ai-review` then reports `head_not_reviewed`, which a `_commit`-only change passes as minor,
-   and a merge of the default branch as Step 6.2 judges it.
+   and a merge of the default branch as Step 6.2 judges it. The pause covers only the re-pin
+   and that merge: before any later push that brings something of the PR's own, such as a fix
+   for the re-pin's CI, post the reviewer's resume command (for CodeRabbit,
+   `@coderabbitai resume`), so that push is reviewed when it lands; the pre-merge check's
+   `ai-review` stays the gate before the merge.
    A PR whose description tells the reviewer to skip it needs no pause: it reports `ignored`,
    re-pin or not.
 3. **Delete a template's branch** once every child of it is re-pinned and pushed:
