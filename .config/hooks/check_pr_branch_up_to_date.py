@@ -285,29 +285,21 @@ def _remote_has_branch(remote_ref: str) -> bool:
         capture_output=True,
         text=True,
         check=False,
-        env=_without_git_tracing(os.environ),
     )
     if listed.returncode == 0:
         return True
     if listed.returncode == 2:  # noqa: PLR2004 # git ls-remote --exit-code's status for "no matching ref"
         return False
-    raise CheckError(f"`git ls-remote {_without_credentials(remote)} {remote_ref}` failed:\n{listed.stderr.strip()}")
-
-
-def _without_git_tracing(env: os._Environ[str]) -> dict[str, str]:
-    """Return the environment without git's tracing variables, for a git command whose stderr the refusal quotes.
-
-    Git's own messages leave a URL's credentials out, but a trace writes each command it runs, URL included and
-    shell-quoted however its characters need, so no replacement of the URL in the output can be relied on.
-    """
-    kept: dict[str, str] = {}
-    for name, value in env.items():
-        if name.startswith("GIT_TRACE"):
-            continue
-        if name == "GIT_CURL_VERBOSE":
-            continue
-        kept[name] = value
-    return kept
+    shown_remote = _without_credentials(remote)
+    command = f"git ls-remote {shown_remote} {remote_ref}"
+    if shown_remote != remote:
+        # git's own messages leave credentials out, but a trace (turned on by an environment variable or by config)
+        # writes the command git ran, URL included, so with credentials in the URL its output isn't quoted at all
+        raise CheckError(
+            f"`{command}` failed. Its output is left out because the push URL carries credentials: run it against "
+            "the push URL to see why."
+        )
+    raise CheckError(f"`{command}` failed:\n{listed.stderr.strip()}")
 
 
 def _pushed_commit(remote_ref: str) -> str | None:

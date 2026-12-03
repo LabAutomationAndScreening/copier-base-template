@@ -175,26 +175,26 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert token not in result.stderr
 
     @pytest.mark.parametrize(
-        "credentials_form",
-        [
-            pytest.param("user-name-and-token", id="user-name-and-token"),
-            pytest.param("token-as-user-name", id="token-as-user-name"),
-            # git shell-quotes a traced argument holding an apostrophe, so the URL no longer appears as given
-            pytest.param("token-with-an-apostrophe", id="token-with-an-apostrophe"),
-        ],
+        "with_user_name",
+        [pytest.param(True, id="user-name-and-token"), pytest.param(False, id="token-as-user-name")],
+    )
+    @pytest.mark.parametrize(
+        "tracing",
+        [pytest.param("environment", id="traced-by-GIT_TRACE"), pytest.param("config", id="traced-by-trace2-config")],
     )
     def test_When_an_orphan_history_is_pushed_with_git_tracing_on_and_the_remote_with_credentials_cannot_be_listed__Then_the_refusal_names_the_remote_without_them(
-        self, credentials_form: str
+        self, with_user_name: bool, tracing: str, tmp_path: Path
     ):
         # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, so the hook lists the remote to find the branch;
-        # GIT_TRACE=1 makes git write each command it runs, URL included, to stderr
+        # a git trace writes each command git runs, URL included, to stderr
         token = _random_token()
-        credentials = f"{_random_user_name()}:{token}"
-        if credentials_form == "token-as-user-name":
-            credentials = token
-        if credentials_form == "token-with-an-apostrophe":
-            credentials = f"{_random_user_name()}:{token}'{uuid4().hex[:6]}"
+        credentials = f"{_random_user_name()}:{token}" if with_user_name else token
         with_credentials = replace(self.github_repo, credentials=credentials)
+        tracing_env = {"GIT_TRACE": "1"}
+        if tracing == "config":
+            global_config = tmp_path / "gitconfig"
+            _ = global_config.write_text("[trace2]\n\teventTarget = 2\n", encoding="utf-8")
+            tracing_env = {"GIT_CONFIG_GLOBAL": str(global_config)}
         shutil.rmtree(self.repos.pushed_to)
 
         result = run_hook(
@@ -203,7 +203,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
             pushed_to=with_credentials,
             commit_pushed=None,
             remote_ref=_branch_ref(self.repos),
-            extra_env={"GIT_TRACE": "1"},
+            extra_env=tracing_env,
         )
 
         assert result.returncode == 1
