@@ -714,20 +714,16 @@ def _require_no_leaks(*, checkout: Path, branch: str, default: str, chain_file: 
 def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     checkout = Path(a.checkout)
     branch = _git("symbolic-ref", "--short", "HEAD", cwd=checkout).strip()
-    default = _default_branch(checkout)
+    # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since: the guard, the
+    # leak scan's range and the behind_default count all need the current one
+    default = _remote_default_branch(checkout)
+    _fetch_default(checkout=checkout, default=default)
     if branch == default:
         raise FailError(f"refusing to push the default branch {branch}")
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
     pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
-    try:
-        # origin's default now, not the cached one above, which may name a default branch renamed since
-        current_default = _remote_default_branch(checkout)
-        _fetch_default(checkout=checkout, default=current_default)
-    except FailError as e:
-        # the push already went through, so only the behind_default report is lost
-        return pushed | {"behind_default": None, "behind_default_error": str(e)}
-    return pushed | {"behind_default": _behind_default(checkout=checkout, default=current_default)}
+    return pushed | {"behind_default": _behind_default(checkout=checkout, default=default)}
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:
