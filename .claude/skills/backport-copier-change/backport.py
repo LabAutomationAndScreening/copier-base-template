@@ -475,29 +475,6 @@ def _install_claude_packages(checkout: Path) -> bool:
     return True
 
 
-def _refuse_shallow(*, checkout: Path, default: str) -> None:
-    """Refuse a shallow clone, which `_behind_default` can't count in.
-
-    Git takes a shallow clone's boundary commits for roots, so the count would include default-branch commits the
-    branch already has.
-    """
-    if _git("rev-parse", "--is-shallow-repository", cwd=checkout).strip() == "true":
-        raise FailError(
-            f"{checkout} is a shallow clone, so it can't count the commits it lacks from origin/{default}: run "
-            f"`git -C {shlex.quote(str(checkout))} fetch --unshallow origin`, then run this again"
-        )
-
-
-def _behind_default(*, checkout: Path, default: str) -> int:
-    """Count the commits on origin's default branch, as last fetched, that the checkout's HEAD doesn't have.
-
-    A branch that already existed (resumed by `checkout`, such as one a change was piloted on before its backport)
-    can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
-    """
-    _refuse_shallow(checkout=checkout, default=default)
-    return int(_git("rev-list", "--count", f"HEAD..refs/remotes/origin/{default}", cwd=checkout).strip())
-
-
 def _remote_default_branch(checkout: Path) -> str:
     """Ask origin which branch is its default now.
 
@@ -516,7 +493,7 @@ def _fetch_default(*, checkout: Path, default: str) -> None:
 
     A plain `git fetch origin`, or a fetch of the branch by name, updates origin/<default> only when
     `remote.origin.fetch` maps it. A clone made with --single-branch, or one whose mapping was narrowed later, doesn't,
-    which would leave behind_default and the base of a new branch on an old commit, or without origin/<default> at all.
+    which would leave the base of a new branch on an old commit, or without origin/<default> at all.
     Pointing origin/HEAD at it keeps every later verb's `_default_branch` on the same branch.
     """
     _ = _git("fetch", "--quiet", "origin", f"+refs/heads/{default}:refs/remotes/origin/{default}", cwd=checkout)
@@ -544,8 +521,6 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         _ = _git("fetch", "--quiet", "origin", cwd=source)
         default = _remote_default_branch(source)
         _fetch_default(checkout=source, default=default)
-        # before the worktree exists, so the same command works again once the source is unshallowed
-        _refuse_shallow(checkout=source, default=default)
         _add_worktree(source=source, path=path, branch=a.branch, default=default)
     else:
         path = Path(a.path)
@@ -560,8 +535,6 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
             _ = _run(cmd=["gh", "repo", "clone", a.repo, str(path)])
         default = _remote_default_branch(path)
         _fetch_default(checkout=path, default=default)
-        # before the branch is switched to or created, so a rerun once unshallowed starts it from the refreshed default
-        _refuse_shallow(checkout=path, default=default)
         if _has_ref(checkout=path, ref=f"refs/heads/{a.branch}"):
             _ = _git("switch", a.branch, cwd=path)
         elif _has_ref(checkout=path, ref=f"refs/remotes/origin/{a.branch}"):
@@ -574,7 +547,6 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         "branch": a.branch,
         "default_branch": default,
         "head": _git("rev-parse", "HEAD", cwd=path).strip(),
-        "behind_default": _behind_default(checkout=path, default=default),
         "installed_claude_packages": _install_claude_packages(path),
         "hooks": _set_up_hooks(path),
     }
@@ -732,21 +704,15 @@ def _require_no_leaks(*, checkout: Path, branch: str, default: str, chain_file: 
 def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     checkout = Path(a.checkout)
     branch = _git("symbolic-ref", "--short", "HEAD", cwd=checkout).strip()
-    # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since: the guard, the
-    # leak scan's range and the behind_default count all need the current one
+    # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since: the guard and
+    # the leak scan's range both need the current one
     default = _remote_default_branch(checkout)
     _fetch_default(checkout=checkout, default=default)
     if branch == default:
         raise FailError(f"refusing to push the default branch {branch}")
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
-    pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
-    try:
-        behind = _behind_default(checkout=checkout, default=default)
-    except FailError as e:
-        # the push already went through, so only the behind_default report is lost
-        return pushed | {"behind_default": None, "behind_default_error": str(e)}
-    return pushed | {"behind_default": behind}
+    return {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:

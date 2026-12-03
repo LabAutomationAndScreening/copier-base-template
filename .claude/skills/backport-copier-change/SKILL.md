@@ -32,11 +32,11 @@ of this skill); every verb takes the checkout or repo it acts on as a flag.
 ```bash
 $BP chain <file> [--layer OWNER/NAME] --out <chain.json>   # layer + every repo below it, with visibility
 $BP consumers --template OWNER/NAME  # repos generated from it, templates and projects, most recently merged first
-$BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, clean check, then the branch: local, else origin's, else new; behind_default
+$BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, clean check, then the branch: local, else origin's, else new
 $BP checkout --branch B --path P --worktree-of <origin checkout>   # the originating repo: a new worktree
 $BP behind --checkout P [--parent-checkout P2]   # `_commit` against the parent template's newest tag
 $BP behind --repo OWNER/NAME         # the same, read from its default branch: no checkout needed
-$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default, counted against the default branch as fetched just before the push (null, with behind_default_error, when it can't be counted, as in a shallow clone: the push itself went through)
+$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA
 $BP net-diff --checkout P --base SHA  # net change since SHA, the commit before a copier pull; only_commit_changed for re-pins
 $BP ci --repo OWNER/NAME --sha SHA  # wait for every CI run on that commit (the repo's wait-for-ci task); on a failure, which jobs need a fix
 $BP scan --chain <chain.json> --repo R --file F   # private repo names F would leak into public R
@@ -222,13 +222,9 @@ Checkouts go under `backport/` in your scratchpad (without one, a new directory 
 repo): never a clone someone already works in, never inside another repo. The originating repo
 gets a worktree off its fresh default branch. That holds only for a new branch: `checkout`
 resumes a branch that already exists, locally or on origin (such as one the change was piloted
-on), as it is. Its `behind_default` counts the commits the branch lacks from its default branch:
-when it is above 0, run `update-branch` on that checkout (with `--chain`) before anything else,
-so the pulls and their CI land on today's default branch. When the branch already has an open PR,
-pause its AI reviewer first (`$BP pause`, as in Step 7.2), since the merge brings nothing of the
-PR's own to review, and settle any conflicts as in Step 7.1. Once `update-branch` has pushed the
-merge, post the reviewer's resume command (for CodeRabbit, `@coderabbitai resume`), so the pushes
-that follow are reviewed. Track each repo's checkout path,
+on), as it is, however far its default branch has moved: once the branch has an open PR, the
+`pr-branch-up-to-date` hook refuses its next push until the default branch is merged in (Step
+5.5). Track each repo's checkout path,
 commits, CI run, PR and tag in bd, each note written after the verb's JSON confirms the step,
 never before it. A later session reruns `checkout` with the same branch and a path in its own
 scratchpad, which resumes the pushed branch (see Resuming).
@@ -296,19 +292,13 @@ For each next repo in the chain file's order, each pulling its own parent templa
    A child template's own edit to its rendered files gets Step 4's proof before its commit:
    render with `--vcs-ref HEAD` (without it, copier renders the last tag, not the edit) and
    check the rendered files.
-5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. When `push` reports
-   `behind_default` above 0, the default branch moved during the backport: run `update-branch`
-   (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
-   repo pulls. It counts against the default branch as fetched just before the push, so 0
-   doesn't prove the default branch stayed put while the push ran; `merge-command` checks again
-   before any merge. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
-   instead: merge the default branch in as the hook says, then `push` and `ci`. When `push`
-   reports `behind_default` null (`behind_default_error` says why, such as a shallow clone; the
-   push itself went through), fix that, run `checkout` again with the same branch and path, which
-   reports `behind_default`, and handle that count as above before the next repo pulls. Leave the PR's AI
+5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. Before the repo's PR
+   is open, nothing checks the branch against its default branch. Once it is open, the
+   `pr-branch-up-to-date` hook refuses a push while the branch lacks the default branch's tip:
+   merge the default branch in as the hook says, then `push` and `ci`. Leave the PR's AI
    reviewer running: the push carries the new pulls, which it has to review anyway. Pause a
    reviewer only for a push that brings nothing of the PR's own, such as a merge of the default
-   branch alone (Steps 3 and 7.1) or a re-pin (Step 7.2).
+   branch alone (Step 7.1) or a re-pin (Step 7.2).
 
 A repo's steps 1-4 need only its parent's push to be green, so while one sibling's CI runs,
 start the next sibling's pull. Hold the next sibling's push until the running CI is green: a
