@@ -721,11 +721,13 @@ def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
     pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
     try:
-        _fetch_default(checkout=checkout, default=default)
+        # origin's default now, not the cached one above, which may name a default branch renamed since
+        current_default = _remote_default_branch(checkout)
+        _fetch_default(checkout=checkout, default=current_default)
     except FailError as e:
         # the push already went through, so only the behind_default report is lost
         return pushed | {"behind_default": None, "behind_default_error": str(e)}
-    return pushed | {"behind_default": _behind_default(checkout=checkout, default=default)}
+    return pushed | {"behind_default": _behind_default(checkout=checkout, default=current_default)}
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:
