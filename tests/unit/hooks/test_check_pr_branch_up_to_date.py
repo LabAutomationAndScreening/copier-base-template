@@ -1,3 +1,4 @@
+import shlex
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -57,6 +58,13 @@ def _branch_tip(repos: Repos) -> str:
     return git("rev-parse", "HEAD", cwd=repos.work)
 
 
+def _printed_git_command(*, stderr: str, starting_with: str) -> list[str]:
+    """Return the arguments of the git command a refusal prints on the line starting with `starting_with`."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip().startswith(starting_with)]
+    assert len(lines) == 1, stderr
+    return shlex.split(lines[0])[1:]
+
+
 class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
     @pytest.fixture(autouse=True)
     def _setup(self, faker: Faker, tmp_path: Path):
@@ -94,8 +102,42 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
-        assert f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
-        assert f"SKIP={_hook_id()} git push" in result.stderr
+        assert (
+            f"    git fetch {self.github_repo.url} {self.repos.base}\n    git merge FETCH_HEAD\nthen repeat your push.\n"
+            in result.stderr
+        )
+        assert f"SKIP={_hook_id()} <your git push command>" in result.stderr
+
+    def test_When_its_base_moved_on_and_the_remote_fetches_from_another_repo_than_it_pushes_to__Then_running_the_refusal_s_commands_lets_the_push_through(
+        self, tmp_path: Path
+    ):
+        stale_mirror = tmp_path / "stale-mirror.git"
+        _ = git("clone", "--bare", str(self.repos.upstream), str(stale_mirror), cwd=tmp_path)
+        _ = git("remote", "set-url", REMOTE_NAME, str(stale_mirror), cwd=self.repos.work)
+        _ = git("remote", "set-url", "--push", REMOTE_NAME, self.github_repo.url, cwd=self.repos.work)
+        _ = git("config", f"url.{self.repos.pushed_to}.insteadOf", self.github_repo.url, cwd=self.repos.work)
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+        refused = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+        _ = git(*_printed_git_command(stderr=refused.stderr, starting_with="git fetch "), cwd=self.repos.work)
+        _ = git(*_printed_git_command(stderr=refused.stderr, starting_with="git merge "), cwd=self.repos.work)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert refused.returncode == 1
+        assert result.returncode == 0, result.stderr
 
     @pytest.mark.parametrize(
         "url_form",
@@ -156,7 +198,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
-        assert f"git fetch {REMOTE_NAME} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
+        assert f"git fetch {url_cased.url} {self.repos.base}\n    git merge FETCH_HEAD" in result.stderr
 
     def test_When_its_base_moved_on_and_its_pull_request_is_on_a_later_page__Then_the_push_is_refused_naming_the_pull_request(
         self, faker: Faker
@@ -228,8 +270,10 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         )
 
         assert result.returncode == 1
-        assert f"    git switch {self.repos.branch}\n    git fetch {REMOTE_NAME} {self.repos.base}\n" in result.stderr
-        assert "repeat your push" in result.stderr
+        assert (
+            f"    git switch {self.repos.branch}\n    git fetch {self.github_repo.url} {self.repos.base}\n"
+            "    git merge FETCH_HEAD\nthen repeat your push.\n"
+        ) in result.stderr
 
     def test_When_an_orphan_history_is_pushed_over_it__Then_the_push_is_refused_naming_the_pull_request(self):
         # pre-commit gives no PRE_COMMIT_TO_REF when the pushed history's first commit not on the remote is a root
@@ -277,8 +321,8 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         )
 
         assert result.returncode == 1
-        assert "git fetch --unshallow" in result.stderr
-        assert f"SKIP={_hook_id()} git push" in result.stderr
+        assert f"    git fetch --unshallow {REMOTE_NAME}\nthen repeat your push.\n" in result.stderr
+        assert f"SKIP={_hook_id()} <your git push command>" in result.stderr
 
 
 class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAUrlReservedCharacter:
@@ -350,7 +394,7 @@ class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAShellSpecialCharact
         )
 
         assert result.returncode == 1
-        assert f"git fetch {REMOTE_NAME} '{base}'\n" in result.stderr
+        assert f"git fetch {github_repo.url} '{base}'\n" in result.stderr
 
 
 class TestGivenTheBranchHasNoOpenPullRequest:
@@ -501,7 +545,7 @@ class TestGivenGhCannotAnswer:
         assert result.returncode == 1
         assert "https://cli.github.com" in result.stderr
         assert "gh auth login" in result.stderr
-        assert f"SKIP={_hook_id()} git push" in result.stderr
+        assert f"SKIP={_hook_id()} <your git push command>" in result.stderr
 
     def test_When_gh_is_not_logged_in__Then_the_push_is_refused_saying_to_log_in(self):
         self.fake_gh.respond(args=repo_view_args(self.github_repo), stderr=self.faker.sentence(), exit_code=1)

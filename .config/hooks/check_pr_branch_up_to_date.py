@@ -41,8 +41,8 @@ GITHUB_REMOTE_URL = re.compile(r"^(?:https://|ssh://git@|git@)(?P<host>[^/:]+)[/
 
 
 SKIP_INSTRUCTIONS = (
-    "To push without the base, skip this check for one push:\n"
-    f"    SKIP={HOOK_ID} git push\n"
+    "To push without the base, repeat your push with this check skipped:\n"
+    f"    SKIP={HOOK_ID} <your git push command>\n"
     "(a script that runs `git push` passes SKIP on to it). Skip it only as a deliberate decision to\n"
     "leave the branch behind for this push, such as while the base is broken, never just to get a push\n"
     "through."
@@ -215,7 +215,9 @@ def _pushed_branch_not_checked_out() -> str | None:
 
 
 def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
-    fetch_from = os.environ["PRE_COMMIT_REMOTE_NAME"]
+    # the URL the push goes to, which the pull request and its base's tip were read from: the remote's name would fetch
+    # from its fetch URL, which may be another repo
+    fetch_from = os.environ["PRE_COMMIT_REMOTE_URL"]
     if pull_request.repo != target.repo:
         fetch_from = f"https://{target.host}/{pull_request.repo}.git"
     commands: list[str] = []
@@ -226,19 +228,14 @@ def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str
     # mapping covers it, which a --single-branch clone's doesn't, and a fork's remote doesn't name the base's repo
     commands.append(f"git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}")
     commands.append("git merge FETCH_HEAD")
-    if switch_to is None:
-        commands.append("git push")
-        push_again = ""
-    else:
-        push_again = "then repeat your push.\n"
+    # the push itself, not a bare `git push`, which would go to the branch's upstream rather than where it was going
     return (
         f"Refusing to push {target.branch}: its open pull request #{pull_request.number} is behind {pull_request.base}.\n"
         "\n"
         f"To fix it, merge {pull_request.base} in and push again:\n"
         + "".join(f"    {command}\n" for command in commands)
-        + push_again
-        + "\n"
-        + SKIP_INSTRUCTIONS
+        + "then repeat your push.\n"
+        "\n" + SKIP_INSTRUCTIONS
     )
 
 
@@ -249,7 +246,7 @@ def _shallow_message(*, target: PushTarget, pull_request: OpenPullRequest) -> st
         "\n"
         "To fix it, fetch the rest of the history and push again:\n"
         f"    git fetch --unshallow {shlex.quote(os.environ['PRE_COMMIT_REMOTE_NAME'])}\n"
-        "    git push\n"
+        "then repeat your push.\n"
         "\n" + SKIP_INSTRUCTIONS
     )
 
