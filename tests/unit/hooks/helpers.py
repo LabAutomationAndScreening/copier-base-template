@@ -62,10 +62,12 @@ def commit(*, repo: Path, message: str) -> str:
 class GitHubRepo:
     owner: str
     name: str
-    # which of git's URL forms the push remote uses for this repo: "https", "scp-style-ssh", "ssh-url", or
-    # "local-path" for a remote that isn't on GitHub; with a "-without-dot-git" suffix, the URL leaves off the ".git"
-    # GitHub doesn't require, as a GitHub Codespace's clone does
+    # which of git's URL forms the push remote uses for this repo: "https", "scp-style-ssh", "ssh-url", or, for a
+    # remote the hook doesn't take for GitHub, "local-path" or "http"; with a "-without-dot-git" suffix, the URL leaves
+    # off the ".git" GitHub doesn't require, as a GitHub Codespace's clone does
     url_form: str = "https"
+    # "user:token" or "token" written into an http(s) URL, as a CI job's remote often carries it
+    credentials: str | None = None
 
     @property
     def slug(self) -> str:
@@ -82,7 +84,14 @@ class GitHubRepo:
             return f"ssh://git@{GITHUB_HOST}/{self.slug}.git"
         if self.url_form == "local-path":
             return f"/srv/git/{self.slug}.git"
-        return f"https://{GITHUB_HOST}/{self.slug}.git"
+        userinfo = "" if self.credentials is None else f"{self.credentials}@"
+        if self.url_form == "http":
+            return f"http://{userinfo}{GITHUB_HOST}/{self.slug}.git"
+        return f"https://{userinfo}{GITHUB_HOST}/{self.slug}.git"
+
+    @property
+    def url_without_credentials(self) -> str:
+        return replace(self, credentials=None).url
 
 
 @dataclass(frozen=True)

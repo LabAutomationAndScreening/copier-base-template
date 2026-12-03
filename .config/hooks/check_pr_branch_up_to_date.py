@@ -36,8 +36,11 @@ from urllib.parse import quote
 HOOK_ID = "pr-branch-up-to-date"
 BRANCH_REF_PREFIX = "refs/heads/"
 # https://host/owner/name.git, ssh://git@host/owner/name.git and git@host:owner/name.git, each also without the .git,
-# which GitHub doesn't require (a GitHub Codespace clones without it)
-GITHUB_REMOTE_URL = re.compile(r"^(?:https://|ssh://git@|git@)(?P<host>[^/:]+)[/:](?P<slug>[^/]+/[^/]+?)(?:\.git)?$")
+# which GitHub doesn't require (a GitHub Codespace clones without it); the https form may carry credentials
+# (https://user:token@host/...), as a CI job's remote often does
+GITHUB_REMOTE_URL = re.compile(
+    r"^(?:https://(?:[^@/]+@)?|ssh://git@|git@)(?P<host>[^/:@]+)[/:](?P<slug>[^/]+/[^/]+?)(?:\.git)?$"
+)
 
 
 SKIP_INSTRUCTIONS = (
@@ -92,11 +95,28 @@ def _gh(*args: str, host: str) -> str:
         raise CheckError(f"`gh {' '.join(args)}` failed:\n{(e.stdout + e.stderr).strip()}") from e
 
 
+def _without_credentials(url: str) -> str:
+    """Return the URL to print in its place: git hands the hook the push URL as configured, credentials included.
+
+    Only an http(s) URL's user name and password are dropped: an ssh URL's "git@" names the account to connect as,
+    not a secret, and a command printed without it would fail.
+    """
+    scheme, separator, rest = url.partition("://")
+    if separator == "":
+        return url
+    if not scheme.startswith("http"):
+        return url
+    authority, slash, path = rest.partition("/")
+    if "@" not in authority:
+        return url
+    return f"{scheme}://{authority.rsplit('@', 1)[1]}{slash}{path}"
+
+
 def _push_target(*, remote_ref: str) -> PushTarget:
     remote_url = os.environ["PRE_COMMIT_REMOTE_URL"]
     match = GITHUB_REMOTE_URL.match(remote_url)
     if match is None:
-        raise CheckError(f"The push remote's URL ({remote_url}) isn't a GitHub repository URL.")
+        raise CheckError(f"The push remote's URL ({_without_credentials(remote_url)}) isn't a GitHub repository URL.")
     return PushTarget(host=match["host"], repo=match["slug"], branch=remote_ref.removeprefix(BRANCH_REF_PREFIX))
 
 
@@ -217,7 +237,7 @@ def _pushed_branch_not_checked_out() -> str | None:
 def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
     # the URL the push goes to, which the pull request and its base's tip were read from: the remote's name would fetch
     # from its fetch URL, which may be another repo
-    fetch_from = os.environ["PRE_COMMIT_REMOTE_URL"]
+    fetch_from = _without_credentials(os.environ["PRE_COMMIT_REMOTE_URL"])
     if pull_request.repo != target.repo:
         fetch_from = f"https://{target.host}/{pull_request.repo}.git"
     commands: list[str] = []
@@ -265,7 +285,7 @@ def _remote_has_branch(remote_ref: str) -> bool:
         return True
     if listed.returncode == 2:  # noqa: PLR2004 # git ls-remote --exit-code's status for "no matching ref"
         return False
-    raise CheckError(f"`git ls-remote {remote} {remote_ref}` failed:\n{listed.stderr.strip()}")
+    raise CheckError(f"`git ls-remote {_without_credentials(remote)} {remote_ref}` failed:\n{listed.stderr.strip()}")
 
 
 def _pushed_commit(remote_ref: str) -> str | None:

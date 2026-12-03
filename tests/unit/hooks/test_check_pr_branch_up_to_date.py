@@ -1,4 +1,5 @@
 import shlex
+import shutil
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -48,6 +49,14 @@ def _hook_id() -> str:
     hook_id = ids[0]
     assert isinstance(hook_id, str)
     return hook_id
+
+
+def _random_token() -> str:
+    return f"token-{uuid4().hex}"
+
+
+def _random_user_name() -> str:
+    return f"user-{uuid4().hex[:8]}"
 
 
 def _branch_ref(repos: Repos) -> str:
@@ -138,6 +147,52 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert refused.returncode == 1
         assert result.returncode == 0, result.stderr
+
+    @pytest.mark.parametrize(
+        "with_user_name",
+        [pytest.param(True, id="user-name-and-token"), pytest.param(False, id="token-as-user-name")],
+    )
+    def test_When_its_base_moved_on_and_the_remote_url_carries_credentials__Then_the_refusal_names_the_pull_request_without_showing_them(
+        self, with_user_name: bool
+    ):
+        token = _random_token()
+        credentials = f"{_random_user_name()}:{token}" if with_user_name else token
+        with_credentials = replace(self.github_repo, credentials=credentials)
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=with_credentials,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"#{self.pr_number}" in result.stderr
+        assert f"git fetch {with_credentials.url_without_credentials} {self.repos.base}\n" in result.stderr
+        assert token not in result.stderr
+
+    def test_When_an_orphan_history_is_pushed_and_the_remote_with_credentials_cannot_be_listed__Then_the_refusal_names_the_remote_without_them(
+        self,
+    ):
+        # pre-commit gives no PRE_COMMIT_TO_REF for an orphan history, so the hook lists the remote to find the branch
+        token = _random_token()
+        with_credentials = replace(self.github_repo, credentials=f"{_random_user_name()}:{token}")
+        shutil.rmtree(self.repos.pushed_to)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=with_credentials,
+            commit_pushed=None,
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert f"git ls-remote {with_credentials.url_without_credentials} " in result.stderr
+        assert token not in result.stderr
 
     @pytest.mark.parametrize(
         "url_form",
@@ -626,6 +681,24 @@ class TestGivenGhCannotAnswer:
 
         assert result.returncode == 1
         assert local_remote.url in result.stderr
+
+    def test_When_the_push_remote_is_not_on_github_and_its_url_carries_credentials__Then_the_refusal_names_its_url_without_them(
+        self,
+    ):
+        token = _random_token()
+        http_remote = replace(self.github_repo, url_form="http", credentials=f"{_random_user_name()}:{token}")
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=http_remote,
+            commit_pushed=_branch_tip(self.repos),
+            remote_ref=_branch_ref(self.repos),
+        )
+
+        assert result.returncode == 1
+        assert http_remote.url_without_credentials in result.stderr
+        assert token not in result.stderr
 
 
 class TestGivenOnlyAPullRequestFromADeletedForkHasTheSameBranchName:
