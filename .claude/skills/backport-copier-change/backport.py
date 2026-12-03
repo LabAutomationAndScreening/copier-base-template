@@ -80,10 +80,8 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
                                     checks passed, pending and failed, each AI reviewer's check, and
                                     what awaits an answer (inline threads, top-level comments and
                                     review bodies), for a status message to quote
-  merge-command --repo R --pr N --checkout DIR
-                                    refuse while the PR's branch is behind its base; else the
-                                    commands that mark the draft ready and merge it the way the
-                                    repo allows, with auto-merge where the repo allows it, in
+  merge-command --repo R --pr N     the commands that mark the draft ready and merge it the way
+                                    the repo allows, with auto-merge where the repo allows it, in
                                     order, for the agent to run one by one
   tag --repo R --pr N               wait for the PR to merge through the repo's wait-for-ci task,
                                     failing with its result line if it doesn't, then for a tag on
@@ -475,6 +473,31 @@ def _install_claude_packages(checkout: Path) -> bool:
     return True
 
 
+def _remote_default_branch(checkout: Path) -> str:
+    """Ask origin which branch is its default now.
+
+    The cached origin/HEAD that `_default_branch` reads is set when the clone is made and no fetch refreshes it, so
+    in a long-lived clone (the originating repo's, which `checkout --worktree-of` uses) it can still name a default
+    branch that was renamed and deleted since.
+    """
+    for line in _git("ls-remote", "--symref", "origin", "HEAD", cwd=checkout).splitlines():
+        if line.startswith("ref: refs/heads/"):
+            return line.removeprefix("ref: refs/heads/").split("\t", 1)[0]
+    raise FailError(f"origin of {checkout} reports no default branch (git ls-remote --symref origin HEAD)")
+
+
+def _fetch_default(*, checkout: Path, default: str) -> None:
+    """Fetch origin's default branch into origin/<default>, whatever the checkout's fetch mapping says, and cache it.
+
+    A plain `git fetch origin`, or a fetch of the branch by name, updates origin/<default> only when
+    `remote.origin.fetch` maps it. A clone made with --single-branch, or one whose mapping was narrowed later, doesn't,
+    which would leave the base of a new branch on an old commit, or without origin/<default> at all.
+    Pointing origin/HEAD at it keeps every later verb's `_default_branch` on the same branch.
+    """
+    _ = _git("fetch", "--quiet", "origin", f"+refs/heads/{default}:refs/remotes/origin/{default}", cwd=checkout)
+    _ = _git("remote", "set-head", "origin", default, cwd=checkout)
+
+
 def _add_worktree(*, source: Path, path: Path, branch: str, default: str) -> None:
     if path.exists():
         raise FailError(f"{path} already exists; reuse it or pick another --path")
@@ -494,7 +517,8 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
         source = Path(a.worktree_of)
         path = Path(a.path)
         _ = _git("fetch", "--quiet", "origin", cwd=source)
-        default = _default_branch(source)
+        default = _remote_default_branch(source)
+        _fetch_default(checkout=source, default=default)
         _add_worktree(source=source, path=path, branch=a.branch, default=default)
     else:
         path = Path(a.path)
@@ -507,7 +531,8 @@ def cmd_checkout(a: argparse.Namespace) -> dict[str, Any]:
             raise FailError(f"{path} does not exist; pass --repo to clone it")
         else:
             _ = _run(cmd=["gh", "repo", "clone", a.repo, str(path)])
-        default = _default_branch(path)
+        default = _remote_default_branch(path)
+        _fetch_default(checkout=path, default=default)
         if _has_ref(checkout=path, ref=f"refs/heads/{a.branch}"):
             _ = _git("switch", a.branch, cwd=path)
         elif _has_ref(checkout=path, ref=f"refs/remotes/origin/{a.branch}"):
@@ -677,7 +702,10 @@ def _require_no_leaks(*, checkout: Path, branch: str, default: str, chain_file: 
 def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     checkout = Path(a.checkout)
     branch = _git("symbolic-ref", "--short", "HEAD", cwd=checkout).strip()
-    default = _default_branch(checkout)
+    # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since: the guard and
+    # the leak scan's range both need the current one
+    default = _remote_default_branch(checkout)
+    _fetch_default(checkout=checkout, default=default)
     if branch == default:
         raise FailError(f"refusing to push the default branch {branch}")
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
@@ -1752,19 +1780,11 @@ def cmd_merge_command(a: argparse.Namespace) -> dict[str, Any]:
     auto_merge = _gh_json("api", f"repos/{a.repo}", "--jq", "{allowed: (.allow_auto_merge == true)}")["allowed"]
     if auto_merge:
         merge += " --auto"
-    pr = _gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "isDraft,state,baseRefName,headRefName,headRefOid")
+    # whether a branch behind its base may merge is the repo's rule (an up-to-date requirement or a merge queue), which
+    # GitHub enforces on every merge; `tag` reports a merge it holds back
+    pr = _gh_json("pr", "view", a.pr, "--repo", a.repo, "--json", "isDraft,state")
     if pr["state"] != "OPEN":
         raise FailError(f"PR {a.pr} is already {pr['state'].lower()}; there is nothing to merge")
-    checkout = Path(a.checkout)
-    base = pr["baseRefName"]
-    _ = _git("fetch", "--quiet", "origin", base, pr["headRefName"], cwd=checkout)
-    behind_by = int(_git("rev-list", "--count", f"{pr['headRefOid']}..origin/{base}", cwd=checkout))
-    if behind_by:
-        raise FailError(
-            f"PR {a.pr}'s branch is {behind_by} commit(s) behind {base}, so CI never ran on what the merge would "
-            f"produce: pause the PR's AI reviewer, then run update-branch on {checkout}, ci on the new head, then the "
-            "pre-merge check again"
-        )
     draft = pr["isDraft"]
     # `tag` confirms the merge afterwards, since gh pr merge can succeed without printing anything
     steps = [merge]
@@ -2029,6 +2049,9 @@ def cmd_update_branch(a: argparse.Namespace) -> dict[str, Any]:
         if dirty:
             raise FailError(f"{checkout} has uncommitted changes:\n" + "\n".join(dirty))
         _ = _git("fetch", "--quiet", "origin", cwd=checkout)
+        # origin's default now, not the cached origin/HEAD, which may name a default branch renamed since
+        default = _remote_default_branch(checkout)
+        _fetch_default(checkout=checkout, default=default)
         unpushed = ""
         if _has_ref(checkout=checkout, ref=f"origin/{a.branch}"):
             unpushed = _git("log", "--oneline", f"origin/{a.branch}..HEAD", cwd=checkout).strip()
@@ -2195,10 +2218,6 @@ def _add_github_verbs(add: AddVerb) -> None:
         if name == "tag":
             sp.add_argument(
                 "--merge-only", action="store_true", help="return once merged; for a repo that does not tag on merge"
-            )
-        if name == "merge-command":
-            sp.add_argument(
-                "--checkout", required=True, help="a local checkout of the repo, to check the branch against its base"
             )
         if name == "ai-review":
             _add_reviewer_arguments(sp, checkout_required=False)
