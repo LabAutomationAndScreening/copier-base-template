@@ -36,7 +36,7 @@ $BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, cle
 $BP checkout --branch B --path P --worktree-of <origin checkout>   # the originating repo: a new worktree
 $BP behind --checkout P [--parent-checkout P2]   # `_commit` against the parent template's newest tag
 $BP behind --repo OWNER/NAME         # the same, read from its default branch: no checkout needed
-$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default (null, with behind_default_error, when it can't be counted, as in a shallow clone: the push itself went through)
+$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default, counted against the default branch as fetched just before the push (null, with behind_default_error, when it can't be counted, as in a shallow clone: the push itself went through)
 $BP net-diff --checkout P --base SHA  # net change since SHA, the commit before a copier pull; only_commit_changed for re-pins
 $BP ci --repo OWNER/NAME --sha SHA  # wait for every CI run on that commit (the repo's wait-for-ci task); on a failure, which jobs need a fix
 $BP scan --chain <chain.json> --repo R --file F   # private repo names F would leak into public R
@@ -299,7 +299,9 @@ For each next repo in the chain file's order, each pulling its own parent templa
 5. `push`, `ci`. Green means the next repo can pull this repo's new SHA. When `push` reports
    `behind_default` above 0, the default branch moved during the backport: run `update-branch`
    (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
-   repo pulls. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
+   repo pulls. It counts against the default branch as fetched just before the push, so 0
+   doesn't prove the default branch stayed put while the push ran; `merge-command` checks again
+   before any merge. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
    instead: merge the default branch in as the hook says, then `push` and `ci`. When `push`
    reports `behind_default` null (`behind_default_error` says why, such as a shallow clone; the
    push itself went through), fix that, run `checkout` again with the same branch and path, which
