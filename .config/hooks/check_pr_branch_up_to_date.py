@@ -47,6 +47,9 @@ BRANCH_REF_PREFIX = "refs/heads/"
 GITHUB_REMOTE_URL = re.compile(
     r"^(?:https://(?:[^@/]+@)?|ssh://git@|git@)(?P<host>[^/:@]+)[/:](?P<slug>[^/]+/[^/]+?)(?:\.git)?$"
 )
+# GitHub's SSH over the HTTPS port, for networks that block port 22: its host and port stand in for github.com's
+# (https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port)
+SSH_OVER_HTTPS_PORT = re.compile(r"^ssh://git@ssh\.github\.com:443/")
 
 
 SKIP_INSTRUCTIONS = (
@@ -120,7 +123,8 @@ def _without_credentials(url: str) -> str:
 
 def _push_target(*, remote_ref: str) -> PushTarget:
     remote_url = os.environ["PRE_COMMIT_REMOTE_URL"]
-    match = GITHUB_REMOTE_URL.match(remote_url)
+    # only to read the repo and API host: git keeps using the URL as given
+    match = GITHUB_REMOTE_URL.match(SSH_OVER_HTTPS_PORT.sub("ssh://git@github.com/", remote_url))
     if match is None:
         raise CheckError(f"The push remote's URL ({_without_credentials(remote_url)}) isn't a GitHub repository URL.")
     return PushTarget(host=match["host"], repo=match["slug"], branch=remote_ref.removeprefix(BRANCH_REF_PREFIX))

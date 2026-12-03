@@ -218,6 +218,7 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
             pytest.param(f"https{WITHOUT_DOT_GIT}", id="https://host/owner/name"),
             pytest.param(f"scp-style-ssh{WITHOUT_DOT_GIT}", id="git@host:owner/name"),
             pytest.param(f"ssh-url{WITHOUT_DOT_GIT}", id="ssh://git@host/owner/name"),
+            pytest.param("ssh-over-https-port", id="ssh://git@ssh.github.com:443/owner/name.git"),
         ],
     )
     def test_When_its_base_moved_on_and_the_remote_uses_another_url_form__Then_the_push_is_refused_naming_the_pull_request(
