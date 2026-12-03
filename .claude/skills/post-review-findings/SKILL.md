@@ -53,7 +53,7 @@ This numbers the findings F1, F2, … (continuing after any finding IDs already 
   "reviewed_commit": "<full sha>",
   "summary": "",
   "findings": [
-    {"id": "F1", "file": "...", "line": 53, "category": "...", "short_summary": "...",
+    {"id": "F1", "file": "...", "line": 53, "severity": "important", "category": "...", "short_summary": "...",
      "summary": "...", "failure_scenario": "...", "related": []}
   ]
 }
@@ -67,6 +67,7 @@ Fields of each finding (no need to read the script for them):
 | `file` | yes | path at the reviewed commit |
 | `line` | no | line number in `line_commit`; `null` for a finding about the whole file |
 | `line_commit` | no | the commit `line` refers to; defaults to `reviewed_commit` |
+| `severity` | no | `important`, `pre_existing` or `nit`, as /code-review reports it; shown next to the ID and in the review body's table. Give one to a finding you add by hand too |
 | `category` | no | shown next to the ID, e.g. `correctness` |
 | `short_summary` | no | used in the review body's table; else the summary is truncated |
 | `summary` | yes | the finding |
