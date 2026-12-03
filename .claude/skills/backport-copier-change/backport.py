@@ -480,7 +480,15 @@ def _behind_default(*, checkout: Path, default: str) -> int:
 
     A branch that already existed (resumed by `checkout`, such as one a change was piloted on before its backport)
     can be far behind; pulls and pushes on it would then spend CI on a base the default branch has moved past.
+
+    A shallow clone is refused: git takes its boundary commits for roots, so the count would include default-branch
+    commits the branch already has.
     """
+    if _git("rev-parse", "--is-shallow-repository", cwd=checkout).strip() == "true":
+        raise FailError(
+            f"{checkout} is a shallow clone, so it can't count the commits it lacks from origin/{default}: run "
+            f"`git -C {checkout} fetch --unshallow origin`, then run this again"
+        )
     return int(_git("rev-list", "--count", f"HEAD..origin/{default}", cwd=checkout).strip())
 
 
@@ -723,7 +731,12 @@ def cmd_push(a: argparse.Namespace) -> dict[str, Any]:
     _require_no_leaks(checkout=checkout, branch=branch, default=default, chain_file=a.chain)
     _ = _git("push", "-u", "origin", branch, cwd=checkout)
     pushed: dict[str, Any] = {"branch": branch, "sha": _git("rev-parse", "HEAD", cwd=checkout).strip()}
-    return pushed | {"behind_default": _behind_default(checkout=checkout, default=default)}
+    try:
+        behind = _behind_default(checkout=checkout, default=default)
+    except FailError as e:
+        # the push already went through, so only the behind_default report is lost
+        return pushed | {"behind_default": None, "behind_default_error": str(e)}
+    return pushed | {"behind_default": behind}
 
 
 def cmd_net_diff(a: argparse.Namespace) -> dict[str, Any]:

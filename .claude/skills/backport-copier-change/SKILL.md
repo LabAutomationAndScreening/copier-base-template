@@ -36,7 +36,7 @@ $BP checkout --branch B --path P [--repo OWNER/NAME]       # clone or fetch, cle
 $BP checkout --branch B --path P --worktree-of <origin checkout>   # the originating repo: a new worktree
 $BP behind --checkout P [--parent-checkout P2]   # `_commit` against the parent template's newest tag
 $BP behind --repo OWNER/NAME         # the same, read from its default branch: no checkout needed
-$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default
+$BP push --checkout P --chain <chain.json>   # check commit messages and changes if public, push, print the full head SHA and behind_default (null, with behind_default_error, when it can't be counted, as in a shallow clone: the push itself went through)
 $BP net-diff --checkout P --base SHA  # net change since SHA, the commit before a copier pull; only_commit_changed for re-pins
 $BP ci --repo OWNER/NAME --sha SHA  # wait for every CI run on that commit (the repo's wait-for-ci task); on a failure, which jobs need a fix
 $BP scan --chain <chain.json> --repo R --file F   # private repo names F would leak into public R
@@ -300,7 +300,10 @@ For each next repo in the chain file's order, each pulling its own parent templa
    `behind_default` above 0, the default branch moved during the backport: run `update-branch`
    (with `--chain`), and `ci` on the head it pushes rather than on the push's, before the next
    repo pulls. Once the repo's PR is open, the `pr-branch-up-to-date` hook refuses that push
-   instead: merge the default branch in as the hook says, then `push` and `ci`. Leave the PR's AI
+   instead: merge the default branch in as the hook says, then `push` and `ci`. When `push`
+   reports `behind_default` null (`behind_default_error` says why, such as a shallow clone; the
+   push itself went through), fix that, run `checkout` again with the same branch and path, which
+   reports `behind_default`, and handle that count as above before the next repo pulls. Leave the PR's AI
    reviewer running: the push carries the new pulls, which it has to review anyway. Pause a
    reviewer only for a push that brings nothing of the PR's own, such as a merge of the default
    branch alone (Steps 3 and 7.1) or a re-pin (Step 7.2).
