@@ -434,6 +434,31 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
 
+    def test_When_its_base_moved_on_and_a_commit_rather_than_a_branch_is_pushed__Then_the_refusal_says_to_merge_on_a_new_branch_and_push_that(
+        self,
+    ):
+        # git hands the hook the push's source as typed, here a commit, which a merge into any branch leaves as it is
+        moved_tip = move_base_on(self.repos)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
+        pushed = _branch_tip(self.repos)
+
+        result = run_hook(
+            repos=self.repos,
+            fake_gh=self.fake_gh,
+            pushed_to=self.github_repo,
+            commit_pushed=pushed,
+            remote_ref=_branch_ref(self.repos),
+            local_ref=pushed,
+        )
+
+        assert result.returncode == 1
+        assert (
+            f"    git switch --create <new-branch> {pushed}\n"
+            f"    git fetch {self.github_repo.url} {self.repos.base}\n"
+            "    git merge FETCH_HEAD\n"
+            f"    git push {REMOTE_NAME} HEAD:{self.repos.branch}\n"
+        ) in result.stderr
+
 
 class TestGivenTheBranchHasAnOpenPullRequestWhoseBaseNameHasAUrlReservedCharacter:
     def test_When_the_branch_contains_the_base_s_tip__Then_the_push_goes_through(self, faker: Faker, tmp_path: Path):

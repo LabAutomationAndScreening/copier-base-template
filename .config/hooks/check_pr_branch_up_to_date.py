@@ -236,7 +236,7 @@ def _pushed_branch_not_checked_out() -> str | None:
     """
     local_ref = os.environ["PRE_COMMIT_LOCAL_BRANCH"]
     if not local_ref.startswith(BRANCH_REF_PREFIX):
-        # HEAD is the checkout itself, and a bare commit has no branch to merge into
+        # HEAD, the checkout itself (a commit pushed by name never gets here: _commit_pushed_by_name handles it)
         return None
     local_branch = local_ref.removeprefix(BRANCH_REF_PREFIX)
     checked_out = subprocess.run(
@@ -250,28 +250,56 @@ def _pushed_branch_not_checked_out() -> str | None:
     return local_branch
 
 
+def _commit_pushed_by_name() -> str | None:
+    """Return the push's source when it names a commit rather than a branch or HEAD, as in `git push origin 1a2b3c:x`.
+
+    Git hands the hook the source as typed (a SHA, or an expression like HEAD~1), and a merge into a branch leaves that
+    commit as it is, so repeating the push would push the same commit again.
+    """
+    local_ref = os.environ["PRE_COMMIT_LOCAL_BRANCH"]
+    if local_ref == "HEAD":
+        return None
+    if local_ref.startswith(BRANCH_REF_PREFIX):
+        return None
+    return local_ref
+
+
 def _behind_message(*, target: PushTarget, pull_request: OpenPullRequest) -> str:
     # the URL the push goes to, which the pull request and its base's tip were read from: the remote's name would fetch
     # from its fetch URL, which may be another repo
     fetch_from = _without_credentials(os.environ["PRE_COMMIT_REMOTE_URL"])
     if pull_request.repo != target.repo:
         fetch_from = f"https://{target.host}/{pull_request.repo}.git"
-    commands: list[str] = []
-    switch_to = _pushed_branch_not_checked_out()
-    if switch_to is not None:
-        commands.append(f"git switch {shlex.quote(switch_to)}")
     # FETCH_HEAD rather than <remote>/<base>: a fetch by name updates <remote>/<base> only where the clone's fetch
     # mapping covers it, which a --single-branch clone's doesn't, and a fork's remote doesn't name the base's repo
-    commands.append(f"git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}")
-    commands.append("git merge FETCH_HEAD")
-    # the push itself, not a bare `git push`, which would go to the branch's upstream rather than where it was going
+    merge = [f"git fetch {shlex.quote(fetch_from)} {shlex.quote(pull_request.base)}", "git merge FETCH_HEAD"]
+    pushed_commit = _commit_pushed_by_name()
+    if pushed_commit is not None:
+        remote = shlex.quote(_without_credentials(os.environ["PRE_COMMIT_REMOTE_NAME"]))
+        commands = [
+            f"git switch --create <new-branch> {shlex.quote(pushed_commit)}",
+            *merge,
+            f"git push {remote} HEAD:{shlex.quote(target.branch)}",
+        ]
+        how = f"merge {pull_request.base} into a new branch at the commit you pushed, and push that"
+        closing = ""
+    else:
+        commands = []
+        switch_to = _pushed_branch_not_checked_out()
+        if switch_to is not None:
+            commands.append(f"git switch {shlex.quote(switch_to)}")
+        commands.extend(merge)
+        how = f"merge {pull_request.base} in and push again"
+        # the push itself, not a bare `git push`, which would go to the branch's upstream rather than where it was going
+        closing = "then repeat your push.\n"
     return (
         f"Refusing to push {target.branch}: its open pull request #{pull_request.number} is behind {pull_request.base}.\n"
         "\n"
-        f"To fix it, merge {pull_request.base} in and push again:\n"
+        f"To fix it, {how}:\n"
         + "".join(f"    {command}\n" for command in commands)
-        + "then repeat your push.\n"
-        "\n" + SKIP_INSTRUCTIONS
+        + closing
+        + "\n"
+        + SKIP_INSTRUCTIONS
     )
 
 
