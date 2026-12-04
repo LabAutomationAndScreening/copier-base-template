@@ -159,13 +159,13 @@ repos:
       - id: check-case-conflict
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: c4654a7e007c9619a5eb63c39a456572a0fa1851  # frozen: 0.38.0
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c  # frozen: 0.40.0
     hooks:
       - id: check-github-workflows
-      - id: check-jsonschema
-        name: check taskfiles
+      - id: check-taskfile
         # Task itself silently ignores unknown keys, so a typo'd key is only caught by the schema.
-        args: [--schemafile, 'https://taskfile.dev/schema.json']
+        # The schema is vendored inside check-jsonschema, so the hook makes no network request; the
+        # override widens the hook's default (root Taskfile only) to the included taskfiles.
         files: ^(Taskfile\.yaml|(template/)?\.config/taskfiles/[^/{]+\.yaml)$
 
   - repo: https://github.com/maresb/check-json5
