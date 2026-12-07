@@ -23,7 +23,7 @@ Work through a PR's review comments: make code changes, answer questions, or dis
   ```bash
   bd create "Address PR comments: <OWNER/NAME>#<pr_number>" -t epic -l 'address-pr-comments,pr:<OWNER/NAME>#<pr_number>' --external-ref <PR URL> --json
   ```
-  Each decided comment gets one child bead, its **decision bead**, created right after the decision (after "Discuss first", once the user picks another action):
+  Each decided comment gets one child bead, its **decision bead**, right after the decision (after "Discuss first", once the user picks another action). A comment can come back to Phase 1 (a disputed reply, a new reply after its bead closed, a later run answering a template-layer comment), so first look for a child of the epic whose `external_ref` is the comment's URL (`bd list --parent <epic id> --all --json`): when there is one, `bd reopen` it if it's closed and rewrite it with the new decision as below, so a comment never has two. Otherwise create it:
   ```bash
   bd create "<finding_id or author> comment <comment id>: <decision>" --parent <epic id> --external-ref <comment URL> --json --stdin <<'EOF'
   <the decision; the agreed change, if any; for a follower, the covering comment's ID; for the template layer, the owning template; every note the user gave with their answer, verbatim>
@@ -167,7 +167,7 @@ For each comment:
    - **Discuss first**: talk it through, then ask again for one of the other actions and handle it as if chosen first.
    - **Skip this comment**: close its decision bead right away, with `--reason "skipped: <why, in the user's words if they gave any>"`.
 
-   Create the comment's decision bead ([Conventions](#conventions)) before anything else the decision leads to, including its reply draft.
+   Record the decision in the comment's decision bead, creating it or reusing its existing one ([Conventions](#conventions)), before anything else the decision leads to, including its reply draft.
 
 3. **Reply only.** Draft the reply without the AI attribution footer, which pr-comments' Post adds. If it says the fix lives elsewhere (another branch, a follow-up PR), first read that code (`git show <branch>:<path>`). Confirm it removes the failure scenario, not just that it touches the same area, and cite it as `path:line` at its commit. Then get it approved and post it as pr-comments' Post says, with `<reply_file>` as its file.
 
