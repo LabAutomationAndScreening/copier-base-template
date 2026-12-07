@@ -375,7 +375,8 @@ repos:
         # unknown or misspelled key, which would otherwise leave a test without its assertions that still passes. -f widens the
         # plugin's default tests/*_test.yaml, which silently skips a suite file named without the _test suffix
         # TODO: make this hook fail when it finds no test suites; a chart with no tests/ folder currently passes with 0 suites
-        entry: bash -c 'charts=$(git ls-files -- "*helm/*Chart.yaml" | xargs -r -n1 dirname); if [ -z "$charts" ]; then exit 0; fi; helm unittest --strict -f "tests/*.yaml" $charts'
+        # the read loop keeps a chart folder with spaces as one argument and needs no bash 4 builtins, so macOS's bash 3.2 runs it too
+        entry: bash -c 'charts=(); while IFS= read -r -d "" chart_file; do charts+=("${chart_file%/Chart.yaml}"); done < <(git ls-files -z -- ":(glob)**/helm/**/Chart.yaml"); if [ ${#charts[@]} -eq 0 ]; then exit 0; fi; helm unittest --strict -f "tests/*.yaml" "${charts[@]}"'
         files: (^|/)helm/
         pass_filenames: false
         language: system
