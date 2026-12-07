@@ -261,8 +261,27 @@
     <dt>Project commit</dt><dd>${ref(R.project_commit) || "—"}</dd>
     ${c.cli_flags?.length ? `<dt>Flags</dt><dd><code>${esc(c.cli_flags.join(" "))}</code></dd>` : ""}
     ${c.answers_changed?.length ? `<dt>Answers changed</dt><dd>${c.answers_changed.map((a) => `<code>${esc(a)}</code>`).join(" ")}</dd>` : ""}
-  </dl>
-  <h2>Resolutions</h2>`;
+  </dl>`;
+
+        const answers = c.new_answers || [];
+        if (answers.length) {
+          h += `<h2>New questions</h2>`;
+          for (const a of answers) {
+            h += `<article class="card">
+      <header>
+        <span class="name">${esc(a.name)}</span>
+        ${badge(a.confidence + " confidence", confCls(a.confidence))}
+        ${a.is_default ? badge("default", "info") : ""}
+        ${a.secret ? badge("secret", "info") : ""}
+      </header>
+      ${row("Answer", a.secret ? "not shown" : `<code>${esc(JSON.stringify(a.value))}</code>`)}
+      ${row("Why", esc(a.reason))}
+    </article>`;
+          }
+        }
+
+        h += `<h2>Resolutions</h2>`;
+        if (!res.length) h += `<div class="sub">No conflicts: copier applied the update cleanly.</div>`;
 
         for (const r of res) {
           const rj = r.rej_file;
@@ -275,7 +294,6 @@
         ${r.resolution_strategy ? badge(r.resolution_strategy, "info") : ""}
         ${r.confidence ? badge(r.confidence + " confidence", confCls(r.confidence)) : ""}
         ${r.needs_review ? badge("needs review", "warn") : ""}
-        ${r.is_answers_file ? badge("answers file", "info") : ""}
         ${r.conflict_markers_retained ? badge("markers retained", "bad") : ""}
       </header>
       ${row("What", esc(r.description))}
@@ -307,7 +325,7 @@
     </article>`;
         }
 
-        h += `<footer>schema ${esc(R.schema_version || "1.0.0")} · operation ${esc(R.operation || "copier-update")}</footer>`;
+        h += `<footer>schema ${esc(R.schema_version || "2.0.0")} · operation ${esc(R.operation || "copier-update")}</footer>`;
         document.getElementById("app").innerHTML = h;
         document.title = `Copier update · ${c.from_version || "?"} → ${c.to_version || "?"}`;
       })();

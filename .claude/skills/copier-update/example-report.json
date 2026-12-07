@@ -22,6 +22,15 @@
       "sha": "a91b0c4"
     },
     "from_version": "v1.4.2",
+    "new_answers": [
+      {
+        "confidence": "medium",
+        "is_default": false,
+        "name": "python_version",
+        "reason": "The repo pins no Python version outside the template's own files, so nothing in it settled the answer; the user chose 3.13 from the template's choices.",
+        "value": "3.13"
+      }
+    ],
     "src_path": "gh:example-org/example-template",
     "to_commit": {
       "name": "feature/uv-0.8",
@@ -36,15 +45,6 @@
     "sha": "8c1f2ab"
   },
   "resolutions": [
-    {
-      "confidence": "high",
-      "description": "Copier rewrote the file: _commit advanced to v1.4.2-9-g3e7d1c0 and the new python_version answer (3.13) was added. All prior answers unchanged.",
-      "filename": ".copier-answers.yml",
-      "is_answers_file": true,
-      "reason": "Copier owns this file; the only decision was the python_version value, chosen by the user from the template's choices.",
-      "resolution_strategy": "regenerated",
-      "status": "resolved"
-    },
     {
       "confidence": "high",
       "conflict_type": "patch_reject",
@@ -169,6 +169,6 @@
   ],
   "resolved_at": "2026-09-13T18:42:07Z",
   "resolved_by": "claude-opus-5",
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "summary": "Updated from v1.4.2 to feature/uv-0.8 (9 commits). Four files rejected hunks: the CI workflow kept the template's new step with the project's sha pin re-applied, the Dockerfile had the project's block restored because it carries the Tecan SDK install the template knows nothing about, pyproject.toml was merged by hand to carry the project's ruff rules into the new layout, and the __version__ change in src/driver_tecan_fluent/__init__.py is deferred for owner review (LAB-1432). Update landed as 5f0e2d1; lint fallout fixed in 9b7c3aa (ruff format) and c2d4e61 (yamllint indentation)."
 }
