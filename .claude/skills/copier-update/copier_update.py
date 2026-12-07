@@ -32,7 +32,10 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
   lint [project]                     sync each uv project (so a dependency-sync hook has nothing
                                      to change), then run the all-files hook runner the way CI does
   commit [project] --draft DRAFT     refuse while any resolution in the draft is below high
-                                     confidence or needs review (unless --approved names it) or the message's
+                                     confidence or needs review (unless --approved names it), while
+                                     an answer the update added is missing from the draft's
+                                     copier.new_answers or is below high confidence (unless
+                                     --approved-answer names it), or while the message's
                                      first paragraph spans more than one line, stage everything
                                      but tmp/, refuse conflict artifacts, commit
   report [project] DRAFT             record the commits made since the draft's project_commit,
@@ -950,6 +953,47 @@ def held_resolutions(*, draft: dict[str, Any], approved: set[str]) -> list[dict[
     return held
 
 
+def _new_answers(draft: dict[str, Any]) -> list[dict[str, Any]]:
+    copier = draft.get("copier")
+    if copier is None:
+        return []
+    if "new_answers" not in copier:
+        return []
+    return copier["new_answers"]
+
+
+def held_answers(*, draft: dict[str, Any], approved: set[str]) -> list[dict[str, Any]]:
+    held: list[dict[str, Any]] = []
+    for answer in _new_answers(draft):
+        if answer["name"] in approved:
+            continue
+        if answer["confidence"] == "high":
+            continue
+        held.append({"name": answer["name"], "why": f"{answer['confidence']} confidence", "reason": answer["reason"]})
+    return held
+
+
+def unrecorded_answers(*, project: Path, answers_file: str, draft: dict[str, Any]) -> list[str]:
+    """Return the answers the update added to the answers file that the draft's copier.new_answers leaves out.
+
+    The update task runs copier with --defaults, so copier saves a new question's default without asking; this makes
+    sure every answer the update added was still decided, and is on the record, rather than accepted unseen.
+    """
+    before = _top_level_values(_git("show", f"HEAD:{answers_file}", cwd=project))
+    after = _top_level_values((project / answers_file).read_text(encoding="utf-8"))
+    recorded = {answer["name"] for answer in _new_answers(draft)}
+    missing: list[str] = []
+    for key in after:
+        if key.startswith("_"):
+            continue
+        if key in before:
+            continue
+        if key in recorded:
+            continue
+        missing.append(key)
+    return missing
+
+
 def subject_lines(message: str) -> list[str]:
     paragraph: list[str] = []
     for line in message.splitlines():
@@ -982,17 +1026,26 @@ def _require_pre_commit_hook(project: Path) -> None:
         )
 
 
-def cmd_commit(a: argparse.Namespace) -> dict[str, Any]:
-    project = Path(a.project)
-    where = guard_not_default_branch(project)
-    _require_pre_commit_hook(project)
-    require_one_line_subject(Path(a.message_file))
+def _require_decided(*, project: Path, a: argparse.Namespace) -> None:
+    """Refuse the commit while the draft leaves any part of the update undecided by the user.
+
+    That is a resolution or a new question's answer below high confidence, or a resolution flagged needs_review,
+    that the user hasn't approved, and an answer the update added that the draft doesn't record at all.
+    """
     draft = json.loads(Path(a.draft).read_text(encoding="utf-8"))
-    # the gate reads `filename`, `confidence` and `needs_review`; a draft with other keys would pass it unchecked
+    # the gates read `filename`, `confidence` and `needs_review`, and each new answer's `name` and `confidence`; a
+    # draft with other keys would pass them unchecked
     errors = validate_report(draft)
     if errors:
         raise FailError(
             "the draft does not match report.schema.json, so its confidences can't be checked:\n" + "\n".join(errors)
+        )
+    answers_file = resolve_answers_file(project=project, answers_file=a.answers_file)
+    unrecorded = unrecorded_answers(project=project, answers_file=answers_file, draft=draft)
+    if unrecorded:
+        raise FailError(
+            f"the update added these answers to {answers_file}, but the draft's copier.new_answers has no entry "
+            f"for them; decide each and record it there: {', '.join(unrecorded)}"
         )
     held = held_resolutions(draft=draft, approved=set(a.approved))
     if held:
@@ -1001,6 +1054,21 @@ def cmd_commit(a: argparse.Namespace) -> dict[str, Any]:
             "(rerun with --approved FILE once they have decided):\n"
             + "\n".join(f"  {h['filename']} ({h['why']}): {h['reason']}" for h in held)
         )
+    held_new = held_answers(draft=draft, approved=set(a.approved_answer))
+    if held_new:
+        raise FailError(
+            "answers to new template questions below high confidence need the user's decision before committing "
+            "(rerun with --approved-answer NAME once they have decided):\n"
+            + "\n".join(f"  {h['name']} ({h['why']}): {h['reason']}" for h in held_new)
+        )
+
+
+def cmd_commit(a: argparse.Namespace) -> dict[str, Any]:
+    project = Path(a.project)
+    where = guard_not_default_branch(project)
+    _require_pre_commit_hook(project)
+    require_one_line_subject(Path(a.message_file))
+    _require_decided(project=project, a=a)
     # stage everything, then unstage tmp/: a ":!tmp" pathspec on a gitignored tmp/ makes
     # git exit 1 with addIgnoredFile advice
     _ = _git("add", "-A", "--", ".", cwd=project)
@@ -1214,7 +1282,7 @@ def cmd_report(a: argparse.Namespace) -> dict[str, Any]:
     if not isinstance(report, dict):
         raise FailError("draft must be a JSON object")
     now = _now()
-    _ = report.setdefault("schema_version", "1.0.0")
+    _ = report.setdefault("schema_version", "2.0.0")
     _ = report.setdefault("operation", "copier-update")
     _ = report.setdefault("resolved_at", _iso(now))
     if "commits" not in report:
@@ -1251,6 +1319,7 @@ def report_markdown(*, report: dict[str, Any], commits: list[dict[str, str]]) ->
         lines.append("**Answers changed** " + ", ".join(f"`{k}`" for k in copier["answers_changed"]))
     if commits:
         lines += ["", "**Commits**", *[f"- `{c['sha']}` {c['subject']}" for c in commits]]
+    lines += _new_answers_markdown(_new_answers(report))
     review = [r for r in resolutions if r.get("needs_review")]
     if review:
         lines += ["", "### Needs review", ""]
@@ -1258,7 +1327,11 @@ def report_markdown(*, report: dict[str, Any], commits: list[dict[str, str]]) ->
             f"- `{r['filename']}`: {r.get('resolution_strategy', '?')}, confidence {r.get('confidence', '?')}: {r['reason']}"
             for r in review
         ]
-    lines += ["", "### Resolutions", "", "| File | Strategy | Confidence | Review |", "|---|---|---|---|"]
+    lines += ["", "### Resolutions", ""]
+    if not resolutions:
+        lines.append("No conflicts: copier applied the update cleanly.")
+        return "\n".join(lines) + "\n"
+    lines += ["| File | Strategy | Confidence | Review |", "|---|---|---|---|"]
     for r in resolutions:
         flag = ""
         if r.get("needs_review"):
@@ -1271,6 +1344,22 @@ def report_markdown(*, report: dict[str, Any], commits: list[dict[str, str]]) ->
         lines += [f"**`{r['filename']}`**", "", f"- What: {r['description']}", f"- Why: {r['reason']}", ""]
     lines += ["</details>"]
     return "\n".join(lines) + "\n"
+
+
+def _new_answers_markdown(answers: list[dict[str, Any]]) -> list[str]:
+    if not answers:
+        return []
+    lines = ["", "### New questions", ""]
+    for answer in answers:
+        if answer.get("secret") is True:
+            value = "secret, not shown"
+        else:
+            value = f"`{json.dumps(answer['value'], ensure_ascii=False)}`"
+        default = ""
+        if answer["is_default"]:
+            default = " (default)"
+        lines.append(f"- `{answer['name']}`: {value}{default}, confidence {answer['confidence']}: {answer['reason']}")
+    return lines
 
 
 def _remote_repo(*, project: Path, remote: str) -> str:
@@ -1399,6 +1488,14 @@ def _parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="a below-high or needs-review resolution the user decided on",
     )
+    cm.add_argument(
+        "--approved-answer",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="a new template question whose below-high answer the user decided on",
+    )
+    cm.add_argument("--answers-file", default=None, help="relative to project; discovered when omitted")
     cm.add_argument("--message-file", required=True, help="the full commit message")
     cm.add_argument(
         "--skip",

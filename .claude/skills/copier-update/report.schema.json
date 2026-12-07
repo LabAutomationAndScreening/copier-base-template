@@ -45,6 +45,13 @@
           "minLength": 1,
           "type": "string"
         },
+        "new_answers": {
+          "description": "One entry per question the new template version asks that the answers file had no answer for: what this repo answered and why. `commit` refuses an update that added an answer missing from this list, and holds an answer below high confidence until the user approves it.",
+          "items": {
+            "$ref": "#/$defs/newAnswer"
+          },
+          "type": "array"
+        },
         "src_path": {
           "description": "Template source as recorded in `_src_path`.",
           "examples": [
@@ -215,11 +222,6 @@
           },
           "type": "object"
         },
-        "is_answers_file": {
-          "default": false,
-          "description": "True for the Copier answers file itself (e.g. .copier-answers.yml), which conflicts on almost every update and is normally resolved by keeping the new _commit plus our answer values.",
-          "type": "boolean"
-        },
         "needs_review": {
           "default": false,
           "description": "True if a human should verify this file before the result is merged or pushed.",
@@ -251,17 +253,7 @@
         },
         "resolution_strategy": {
           "description": "Which side(s) the resolved content came from.",
-          "enum": [
-            "ours",
-            "theirs",
-            "both",
-            "manual_merge",
-            "rewritten",
-            "deleted",
-            "kept_deleted",
-            "regenerated",
-            "unchanged"
-          ],
+          "enum": ["ours", "theirs", "both", "manual_merge", "rewritten", "deleted", "kept_deleted", "unchanged"],
           "type": "string"
         },
         "status": {
@@ -299,6 +291,61 @@
         }
       },
       "required": ["filename", "description", "reason"],
+      "type": "object"
+    },
+    "newAnswer": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "The report is posted on the PR, so a secret answer's value never goes in it.",
+          "if": {
+            "properties": {
+              "secret": {
+                "const": true
+              }
+            },
+            "required": ["secret"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "const": "<secret>"
+              }
+            }
+          }
+        }
+      ],
+      "description": "The answer this repo gave a question the template asked for the first time.",
+      "properties": {
+        "confidence": {
+          "description": "How confident the resolver is that this answer fits the repo: high only when the repo itself settles it.",
+          "enum": ["high", "medium", "low"],
+          "type": "string"
+        },
+        "is_default": {
+          "description": "True when the answer is the question's default.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The question's name in copier.yml.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "The evidence in the repo for this answer, or for a secret question that the value went in through --data-file.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "secret": {
+          "default": false,
+          "description": "True for a question copier.yml marks secret.",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "The answer as copier saved it, or \"<secret>\" for a secret question."
+        }
+      },
+      "required": ["name", "value", "is_default", "reason", "confidence"],
       "type": "object"
     },
     "ref": {
@@ -385,7 +432,7 @@
       }
     }
   ],
-  "description": "A record of how conflicts were resolved during a `copier update` (or a plain git merge/rebase). One report covers a single update and contains one entry per conflicted file.",
+  "description": "A record of how conflicts were resolved during a `copier update` (or a plain git merge/rebase). One report covers a single update: one entry per conflicted file, and for a copier update the answers it gave any new template questions.",
   "properties": {
     "commits": {
       "description": "The commits this update made on top of project_commit, newest first: the update commit and any fix commits. `report` fills it in from git when the draft leaves it out.",
@@ -434,11 +481,10 @@
       "description": "State of the project repo the update was applied on top of."
     },
     "resolutions": {
-      "description": "One entry per conflicted file.",
+      "description": "One entry per conflicted or hand-resolved file; empty when copier applied the update cleanly.",
       "items": {
         "$ref": "#/$defs/fileResolution"
       },
-      "minItems": 1,
       "type": "array"
     },
     "resolved_at": {
@@ -451,7 +497,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.0.0",
+      "default": "2.0.0",
       "description": "Version of this report format.",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
       "type": "string"
