@@ -74,7 +74,7 @@ With `--resume` (e.g. `/address-pr-comments 42 --resume`), uncommitted changes a
 
 Match each unresolved thread to the decision bead whose `external_ref` is its comment's URL:
 - **Open decision bead:** decided, not finished. Carry the decision and the user's notes over from the bead, and never ask for that comment's decision again. "Make code changes" goes back into the Phase 2 queue, a follower waits for its covering comment again, "Fix in the template layer" stays set aside, and a "Reply only" bead without a posted reply goes back to drafting its reply. The exception is a "Make code changes" or follower bead whose notes record a commit the PR already has (`committed <hash>`): its change is done and only its reply is left (its finalized draft, below), so the change is never redone.
-- **Closed decision bead:** done, as its close reason says (posted, committed, skipped). Raise the thread in Phase 1 again only if a reply came after that close, and show the bead's decision with it.
+- **Closed decision bead:** done, as its close reason says (replied, resolved, skipped). Raise the thread in Phase 1 again only if it has a comment newer than the one the bead settled: the reply its `replied:` reason links, or for a skip the comment its `skipped:` reason names. Show the bead's decision with it.
 - **No decision bead:** never decided. It goes through Phase 1.
 
 An open decision bead whose comment isn't among the unresolved threads may have had its reply posted just before the run stopped, since Read leaves out a thread whose last comment is yours. Read its thread (pr-comments' Read with `--thread <id>`, the ID at the end of its `external_ref`): when one of your replies is there, or the thread is resolved, close the bead with `--reason "replied: <reply URL>"` (or `"resolved"`); otherwise treat it as an open decision bead above.
@@ -165,7 +165,7 @@ For each comment:
    - **Covered by another comment**: another comment's fix settles this one. Offer it only when there is one, and name it in the option's description.
    - **Fix in the template layer**: the fix belongs in the template that owns the file, and reaches this repo through a copier pull. Offer it only with `--checkout`, for a comment on a file the checkout's `.config/.copier-managed-files.json` lists, or on a change a copier pull brought in. Its description names the owning template: the last `templates` entry whose `managed_files` holds the path.
    - **Discuss first**: talk it through, then ask again for one of the other actions and handle it as if chosen first.
-   - **Skip this comment**: close its decision bead right away, with `--reason "skipped: <why, in the user's words if they gave any>"`.
+   - **Skip this comment**: close its decision bead right away, with `--reason "skipped: <why, in the user's words if they gave any>; last comment <URL of the thread's newest comment>"`.
 
    Record the decision in the comment's decision bead, creating it or reusing its existing one ([Conventions](#conventions)), before anything else the decision leads to, including its reply draft.
 
