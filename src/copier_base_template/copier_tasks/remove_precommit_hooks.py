@@ -14,6 +14,18 @@ def _is_matching_hook_block(block_lines: list[str], hook_id_pattern: re.Pattern[
     return hook_id_pattern.search(block_lines[0]) is not None
 
 
+def _end_of_repo_block(lines: list[str], *, start: int) -> int:
+    indentation = len(lines[start]) - len(lines[start].lstrip())
+    end = start + 1
+    while end < len(lines):
+        stripped = lines[end].lstrip()
+        if stripped != "":
+            if len(lines[end]) - len(stripped) <= indentation:
+                break
+        end += 1
+    return end
+
+
 def _has_hook(block_lines: list[str]) -> bool:
     for line in block_lines:
         if HOOK_ID_LINE.match(line.lstrip()) is not None:
@@ -26,23 +38,12 @@ def _drop_repo_blocks_without_hooks(lines: list[str]) -> list[str]:
     index = 0
 
     while index < len(lines):
-        line = lines[index]
-        stripped = line.lstrip()
-        if REPO_LINE.match(stripped) is None:
-            output_lines.append(line)
+        if REPO_LINE.match(lines[index].lstrip()) is None:
+            output_lines.append(lines[index])
             index += 1
             continue
 
-        indentation = len(line) - len(stripped)
-        block_end = index + 1
-        while block_end < len(lines):
-            next_line = lines[block_end]
-            next_stripped = next_line.lstrip()
-            if next_stripped != "":
-                if len(next_line) - len(next_stripped) <= indentation:
-                    break
-            block_end += 1
-
+        block_end = _end_of_repo_block(lines, start=index)
         block_lines = lines[index:block_end]
         if _has_hook(block_lines):
             output_lines.extend(block_lines)
@@ -96,7 +97,7 @@ def remove_hook_blocks(config_path: Path, hook_id_pattern: re.Pattern[str]) -> i
     if removed_count == 0:
         return 0
 
-    # pre-commit rejects a repo entry with an empty hooks list, so a repo whose every hook was removed goes too
+    # pre-commit rejects a repo entry with an empty hooks list
     output_lines = _drop_repo_blocks_without_hooks(output_lines)
 
     trailing_newline = "\n" if text.endswith("\n") else ""

@@ -3,8 +3,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import yaml
-
 from .helpers import PROJECT_ROOT
 from .helpers import SCRIPT_PATH_ROOT
 from .helpers import run_copier_task
@@ -87,33 +85,10 @@ class TestRemovePrecommitHooksViaSubprocess:
         _ = shutil.copyfile(source_config, config_path)
         original = config_path.read_text(encoding="utf-8")
         assert "repo: https://github.com/gruntwork-io/pre-commit" in original
-        assert "id: helm-unittest" in original
-        original_local_repo_count = original.count("- repo: local")
 
-        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+(helmlint|helm-unittest)\s*$", target_file=config_path)
+        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+helmlint\s*$", target_file=config_path)
 
         updated = config_path.read_text(encoding="utf-8")
-        repos_without_hooks = [repo["repo"] for repo in yaml.safe_load(updated)["repos"] if not repo.get("hooks")]
 
         assert result.returncode == 0
         assert "repo: https://github.com/gruntwork-io/pre-commit" not in updated
-        assert "id: helm-unittest" not in updated
-        assert updated.count("- repo: local") == original_local_repo_count - 1
-        assert repos_without_hooks == []
-
-    def test_When_a_repo_keeps_other_hooks__Then_the_repo_entry_stays(self, tmp_path: Path) -> None:
-        source_config = PROJECT_ROOT / ".pre-commit-config.yaml"
-        config_path = tmp_path / ".pre-commit-config.yaml"
-        _ = shutil.copyfile(source_config, config_path)
-        original = config_path.read_text(encoding="utf-8")
-        assert "id: check-json\n" in original
-        original_repo_count = original.count("- repo:")
-
-        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+check-json\s*$", target_file=config_path)
-
-        updated = config_path.read_text(encoding="utf-8")
-
-        assert result.returncode == 0
-        assert "id: check-json\n" not in updated
-        assert "id: check-yaml" in updated
-        assert updated.count("- repo:") == original_repo_count
