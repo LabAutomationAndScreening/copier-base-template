@@ -82,7 +82,7 @@ on:
         default: ''
         type: string
       DOWNLOAD_ARTIFACT_PATH:
-        description: 'Path to extract the downloaded artifact to'
+        description: 'Path to extract the downloaded artifact to. Use an absolute path outside the checkout, such as /tmp/<name>: an empty path extracts into the workspace, and the clean git tree check at the end of the job then fails on any file .gitignore does not cover.'
         required: false
         default: ''
         type: string
