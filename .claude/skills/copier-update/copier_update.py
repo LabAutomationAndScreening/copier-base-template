@@ -975,6 +975,9 @@ def held_answers(*, draft: dict[str, Any], approved: set[str]) -> list[dict[str,
     return held
 
 
+# TODO: this checks that each answer the update added is recorded, not that the recorded value is the one copier saved,
+# so an answer changed by rerunning the update after the draft was written reaches the report stale; compare the
+# values in the test-first rebuild.
 def unrecorded_answers(*, project: Path, answers_file: str, draft: dict[str, Any]) -> list[str]:
     """Return the answers the update added to the answers file that the draft's copier.new_answers leaves out.
 
