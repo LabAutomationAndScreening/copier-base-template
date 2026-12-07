@@ -29,7 +29,7 @@ Work through a PR's review comments: make code changes, answer questions, or dis
   <the decision; the agreed change, if any; for a follower, the covering comment's ID; for the template layer, the owning template; every note the user gave with their answer, verbatim>
   EOF
   ```
-  The decision bead stays open until its comment is done, and closes as the steps below say. Export bd after each `bd create`, `update`, `close` or `reopen`, as AGENTS.md says.
+  A decision bead closes only once its comment is answered: when its reply is posted, or at once for "Skip". A commit doesn't close it, so it never goes to `commit_for_comment.py --bd`, which closes its issue at commit, before the reply is posted. Export bd after each `bd create`, `update`, `close` or `reopen`, as AGENTS.md says.
 - **Context goes in a file and in the message, the question stays short.** Before each AskUserQuestion, write everything the user needs to decide to a file with a tool call: `<comment_file>` for a comment, `<reply_file>` for a reply draft, and `/tmp/<repo name>-pr<pr_number>-<topic>.md` for anything else (the triage, a resume inventory), with `<repo name>` the NAME in the PR repo's OWNER/NAME, since a PR number alone repeats across repos. A file named by a comment ID (`<comment_file>`, a re-check's evidence) needs no repo name: comment IDs are unique across GitHub. Then write the same as visible response text in the same turn, directly before the call: not in your thinking, a tool call's description or a tool's output, none of which the user reliably sees. The file is the part that can't fail silently: text meant as a message can end up in your thinking instead, where the user sees only a one-line summary of it. The dialog cuts off a long `question` field, so keep it to one or two lines that name what is being decided and give the file's absolute path (e.g. `F16 (comment 20; full text above and in /tmp/pr42-comment-123456.md): what should we do?`). The options' descriptions stay short too, and their `preview` fields stay empty: a dialog with previews hides every option's description.
 
 ### Another repo's checkout
@@ -199,9 +199,9 @@ Phase 2 drains the queue: once at the end of Phase 1, or at each "Flush queue no
      <commit message>
      EOF
      ```
-     It stages exactly `--files` and commits them, showing hook output. It fills the `[COMMIT LINK]` in the reply files of `--reply` and each `--follower`. With `--bd`, it also records the commit on that issue, closes it and exports bd. Pass the planning issue as `--bd`, or the decision bead for a trivial change. **Exit 1 means nothing was committed:** usually a hook failed, so fix it and run it again. Otherwise the commit exists. Fix anything under `errors` by hand, and never run it again for the same change.
+     It stages exactly `--files` and commits them, showing hook output. It fills the `[COMMIT LINK]` in the reply files of `--reply` and each `--follower`. With `--bd`, it also records the commit on that issue, closes it and exports bd. Pass only the planning issue as `--bd`, never a decision bead ([Conventions](#conventions)). **Exit 1 means nothing was committed:** usually a hook failed, so fix it and run it again. Otherwise the commit exists. Fix anything under `errors` by hand, and never run it again for the same change.
 
-     Then close each decision bead the script didn't: the comment's own when a planning issue went as `--bd`, and each follower's, with `--reason "committed <hash>; reply posted after push"`.
+     Then record the commit on the comment's decision bead and each follower's (`bd update <id> --append-notes "committed <hash>"`). They stay open until their replies are posted (step 2).
    - **Followers' replies** say that this commit settles them, and why. Draft each one and get it approved like the covering reply, ideally as a second question in the same AskUserQuestion, so it can be passed as `--follower`. One drafted after the commit gets its link from `commit_link.py <reply_file> --pr <pr_number> --commit <hash> [--checkout <path>]`.
    - **Re-check the queue.** This commit may have settled, mooted or changed comments still queued. For any that looks so, write the comment, the commit and your evidence to `/tmp/pr<pr_number>-recheck-<comment_id>.md` and show them, then ask, giving that file's path. Options: "Keep as queued", "Covered by this commit" (it becomes a follower), "Rethink the change".
 
@@ -209,7 +209,7 @@ Phase 2 drains the queue: once at the end of Phase 1, or at each "Flush queue no
    ```bash
    .claude/skills/address-pr-comments/push_and_post.py --pr <pr_number> --inline <thread root ids…> --top-level <top-level comment ids…> --review <review ids…> [--checkout <path>]
    ```
-   It refuses before pushing if a reply file is missing or still has its placeholder, and posts nothing if the push fails. In that case, show the user the error verbatim and wait. Otherwise it prints each reply's URL and the pushed `head`. Then start the verifiers for the replies to AI review findings ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)).
+   It refuses before pushing if a reply file is missing or still has its placeholder, and posts nothing if the push fails. In that case, show the user the error verbatim and wait. Otherwise it prints each reply's URL and the pushed `head`. Close the decision bead of each comment whose reply it printed, with `--reason "replied: <reply URL>"`; a bead whose reply didn't post stays open for [Resume Mode](#resume-mode). Then start the verifiers for the replies to AI review findings ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)).
 
 ### Step 4b: Verify replies to AI review findings
 
