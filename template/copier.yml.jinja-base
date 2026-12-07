@@ -55,7 +55,7 @@ install_aws_ssm_port_forwarding_plugin:
     default: no{% endraw %}{% endif %}{% raw %}{% endraw %}{% if template_might_want_to_use_helm %}{% raw %}
 install_helm:
     type: bool
-    help: Should a pinned Helm be installed, and the chart in deployment/helm/ linted with it?
+    help: Should a pinned Helm be installed, and the charts in folders named helm/ linted and unit-tested with it?
     default: no{% endraw %}{% endif %}{% raw %}
 {% endraw %}{% if template_uses_python %}{% if template_might_want_to_use_vcrpy %}{% raw %}
 configure_vcrpy:
@@ -192,6 +192,11 @@ pnpm_minimum_release_age_exclude:
             --hook-id-regex '^\s*-\s+id:\s+merge-claude-settings\s*$' \
             --target-file .pre-commit-config.yaml
     when: "{{ not install_claude_cli }}"
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_precommit_hooks.py' \
+            --hook-id-regex '^\s*-\s+id:\s+(helmlint|helm-unittest)\s*$' \
+            --target-file .pre-commit-config.yaml{% endraw %}{% if template_might_want_to_use_helm %}{% raw %}
+    when: "{{ not install_helm }}"{% endraw %}{% endif %}{% raw %}
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`

@@ -357,6 +357,29 @@ repos:
         # use require_serial so that script is only called once per commit
         require_serial: true
 
+  - repo: https://github.com/gruntwork-io/pre-commit
+    rev: 40f924cd642f5dc98d12bd97b07f3752223553da # frozen: v0.1.30
+    hooks:
+      - id: helmlint
+        # A copier task removes this hook and helm-unittest from a generated project that doesn't answer install_helm yes.
+        # Runs the helm on PATH, which is the pinned one install-ci-tooling.py installs; the rev pins gruntwork's hook scripts, not Helm.
+        # The hook lints the chart each changed file belongs to, so charts can live in any folder named helm/.
+        # lint mode does not fail on `required`, so no linter_values.yaml is needed; chart tests run by the helm-unittest hook can check those values
+        files: (^|/)helm/
+
+  - repo: local
+    hooks:
+      - id: helm-unittest
+        name: helm-unittest
+        # the plugin install-ci-tooling.py pins, run by the Helm it pins, on every chart under a folder named helm/; --strict fails a test file with an
+        # unknown or misspelled key, which would otherwise leave a test without its assertions that still passes. -f widens the
+        # plugin's default tests/*_test.yaml, which silently skips a suite file named without the _test suffix
+        # TODO: make this hook fail when it finds no test suites; a chart with no tests/ folder currently passes with 0 suites
+        entry: bash -c 'charts=$(git ls-files -- "*helm/*Chart.yaml" | xargs -r -n1 dirname); if [ -z "$charts" ]; then exit 0; fi; helm unittest --strict -f "tests/*.yaml" $charts'
+        files: (^|/)helm/
+        pass_filenames: false
+        language: system
+
   # Updating repo config/tooling files
   - repo: local
     hooks:
