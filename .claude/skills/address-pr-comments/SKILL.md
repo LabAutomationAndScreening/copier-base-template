@@ -73,7 +73,7 @@ With `--resume` (e.g. `/address-pr-comments 42 --resume`), uncommitted changes a
 | Replies awaiting a verdict | `.claude/skills/address-pr-comments/verifier_prompt.py --pr <pr> --all-awaiting [--checkout <path>]` |
 
 Match each unresolved thread to the decision bead whose `external_ref` is its comment's URL:
-- **Open decision bead:** decided, not finished. Carry the decision and the user's notes over from the bead, and never ask for that comment's decision again. "Make code changes" goes back into the Phase 2 queue, a follower waits for its covering comment again, "Fix in the template layer" stays set aside, and a "Reply only" bead without a posted reply goes back to drafting its reply.
+- **Open decision bead:** decided, not finished. Carry the decision and the user's notes over from the bead, and never ask for that comment's decision again. "Make code changes" goes back into the Phase 2 queue, a follower waits for its covering comment again, "Fix in the template layer" stays set aside, and a "Reply only" bead without a posted reply goes back to drafting its reply. The exception is a "Make code changes" or follower bead whose notes record a commit the PR already has (`committed <hash>`): its change is done and only its reply is left (its finalized draft, below), so the change is never redone.
 - **Closed decision bead:** done, as its close reason says (posted, committed, skipped). Raise the thread in Phase 1 again only if a reply came after that close, and show the bead's decision with it.
 - **No decision bead:** never decided. It goes through Phase 1.
 
@@ -81,7 +81,7 @@ An open decision bead whose comment isn't among the unresolved threads may have 
 
 Classify each reply draft:
 - **Still has `[COMMIT LINK]`:** its commit never happened. Re-enter Phase 2 for that comment alone, checking `git log` and `git diff @{u}` for work already done.
-- **Finalized:** approved but not posted, as far as the file says: pr-comments' Post deletes it once posted, but keeps it when a post timed out, which may still have gone through. So read the thread with `--thread <id>` first: if one of your replies already has this draft's text, ask whether to discard the file. Otherwise, with a matching unpushed commit it's waiting to be posted; without one it's an orphan, so ask.
+- **Finalized:** approved but not posted, as far as the file says: pr-comments' Post deletes it once posted, but keeps it when a post timed out, which may still have gone through. So read the thread with `--thread <id>` first: if one of your replies already has this draft's text, ask whether to discard the file. Otherwise it's waiting to be posted when its commit is still unpushed, or when its comment's decision bead records a commit the PR already has (the push went through, the post didn't): post that one as pr-comments' Post says, with `--commit <hash>`, then close its bead. Without either, it's an orphan, so ask.
 - **Its comment is no longer unresolved:** an orphan (someone resolved it). Ask whether to discard it.
 
 Classify each uncommitted path as a **leftover**, the change a placeholder draft's comment was being given, or **unrelated**, anything else. `commit_for_comment.py` commits a path's whole content, so an unrelated edit in a path a leftover touches would go into that commit too: such a path counts as unrelated.
