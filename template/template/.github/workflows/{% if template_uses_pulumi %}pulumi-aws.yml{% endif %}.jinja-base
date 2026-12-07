@@ -201,4 +201,6 @@ jobs:
           deploy-script-name: ${{ inputs.DEPLOY_SCRIPT_NAME }}
           aws-region: ${{ inputs.AWS_REGION }}
           aws-account-id: ${{ inputs.AWS_ACCOUNT_ID }}
-          cli-action: "--destroy"{% endraw %}
+          cli-action: "--destroy"
+
+      - uses: ./.github/actions/confirm-git-tree-clean{% endraw %}
