@@ -17,14 +17,17 @@ def _is_matching_hook_block(block_lines: list[str], hook_id_pattern: re.Pattern[
 
 def _end_of_repo_block(lines: list[str], *, start: int) -> int:
     indentation = len(lines[start]) - len(lines[start].lstrip())
-    end = start + 1
-    while end < len(lines):
-        stripped = lines[end].lstrip()
-        if stripped != "":
-            if len(lines[end]) - len(stripped) <= indentation:
-                break
-        end += 1
-    return end
+    block_end = start + 1
+    for index in range(start + 1, len(lines)):
+        stripped = lines[index].lstrip()
+        if stripped == "":
+            continue
+        if stripped.startswith("#"):
+            continue
+        if len(lines[index]) - len(stripped) <= indentation:
+            return block_end
+        block_end = index + 1
+    return block_end
 
 
 def _has_hook(*, repo_body_lines: list[str]) -> bool:

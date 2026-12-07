@@ -3,6 +3,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import yaml
+
 from .helpers import PROJECT_ROOT
 from .helpers import SCRIPT_PATH_ROOT
 from .helpers import run_copier_task
@@ -121,3 +123,63 @@ class TestRemovePrecommitHooksViaSubprocess:
         assert result.returncode == 0
         assert "id: trailing-whitespace" not in updated
         assert "id: name-first-hook" in updated
+
+    def test_Given_a_comment_at_the_repo_indentation_before_its_hooks__When_one_of_its_hooks_is_removed__Then_the_repo_keeps_its_other_hook(
+        self, tmp_path: Path
+    ) -> None:
+        config_path = tmp_path / ".pre-commit-config.yaml"
+        _ = config_path.write_text(
+            """repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+  # a comment at the repo's own indentation, before its body
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+""",
+            encoding="utf-8",
+        )
+
+        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+trailing-whitespace\s*$", target_file=config_path)
+
+        updated = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+
+        assert result.returncode == 0
+        assert updated["repos"] == [
+            {
+                "repo": "https://github.com/pre-commit/pre-commit-hooks",
+                "rev": "v6.0.0",
+                "hooks": [{"id": "end-of-file-fixer"}],
+            }
+        ]
+
+    def test_Given_a_comment_introducing_the_next_repo__When_every_hook_of_the_repo_before_it_is_removed__Then_the_comment_stays(
+        self, tmp_path: Path
+    ) -> None:
+        next_repo_comment = "  # introduces the repo after the one being removed"
+        config_path = tmp_path / ".pre-commit-config.yaml"
+        _ = config_path.write_text(
+            f"""repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+
+{next_repo_comment}
+  - repo: local
+    hooks:
+      - id: kept-hook
+        name: kept hook
+        entry: "true"
+        language: system
+""",
+            encoding="utf-8",
+        )
+
+        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+trailing-whitespace\s*$", target_file=config_path)
+
+        updated = config_path.read_text(encoding="utf-8")
+
+        assert result.returncode == 0
+        assert "repo: https://github.com/pre-commit/pre-commit-hooks" not in updated
+        assert next_repo_comment in updated.splitlines()
