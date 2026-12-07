@@ -1348,6 +1348,20 @@ def report_markdown(*, report: dict[str, Any], commits: list[dict[str, str]]) ->
     return "\n".join(lines) + "\n"
 
 
+def _code_span(text: str) -> str:
+    """Wrap text in a Markdown code span that survives the backticks inside it.
+
+    A code span ends at the first backtick run as long as its opening one, so the fence is one backtick longer than
+    the longest run in the text. The text here is JSON, which never starts or ends with a backtick, so it needs no
+    padding spaces.
+    """
+    longest = 0
+    for run in re.findall(r"`+", text):
+        longest = max(longest, len(run))
+    fence = "`" * (longest + 1)
+    return f"{fence}{text}{fence}"
+
+
 def _new_answers_markdown(answers: list[dict[str, Any]]) -> list[str]:
     if not answers:
         return []
@@ -1356,7 +1370,7 @@ def _new_answers_markdown(answers: list[dict[str, Any]]) -> list[str]:
         if answer.get("secret") is True:
             value = "secret, not shown"
         else:
-            value = f"`{json.dumps(answer['value'], ensure_ascii=False)}`"
+            value = _code_span(json.dumps(answer["value"], ensure_ascii=False))
         default = ""
         if answer["is_default"]:
             default = " (default)"
