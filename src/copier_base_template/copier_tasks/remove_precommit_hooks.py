@@ -6,6 +6,7 @@ from pathlib import Path
 
 HOOK_ID_LINE = re.compile(r"^-\s+id:\s")
 REPO_LINE = re.compile(r"^-\s+repo:\s")
+LIST_ITEM_LINE = re.compile(r"^-\s")
 
 
 def _is_matching_hook_block(block_lines: list[str], hook_id_pattern: re.Pattern[str]) -> bool:
@@ -26,9 +27,9 @@ def _end_of_repo_block(lines: list[str], *, start: int) -> int:
     return end
 
 
-def _has_hook(block_lines: list[str]) -> bool:
-    for line in block_lines:
-        if HOOK_ID_LINE.match(line.lstrip()) is not None:
+def _has_hook(*, repo_body_lines: list[str]) -> bool:
+    for line in repo_body_lines:
+        if LIST_ITEM_LINE.match(line.lstrip()) is not None:
             return True
     return False
 
@@ -45,7 +46,7 @@ def _drop_repo_blocks_without_hooks(lines: list[str]) -> list[str]:
 
         block_end = _end_of_repo_block(lines, start=index)
         block_lines = lines[index:block_end]
-        if _has_hook(block_lines):
+        if _has_hook(repo_body_lines=block_lines[1:]):
             output_lines.extend(block_lines)
         index = block_end
 

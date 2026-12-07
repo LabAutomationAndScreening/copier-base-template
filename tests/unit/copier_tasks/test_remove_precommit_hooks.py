@@ -92,3 +92,32 @@ class TestRemovePrecommitHooksViaSubprocess:
 
         assert result.returncode == 0
         assert "repo: https://github.com/gruntwork-io/pre-commit" not in updated
+
+    def test_Given_a_repo_whose_hook_lists_name_before_id__When_another_repos_hook_is_removed__Then_that_repo_is_kept(
+        self, tmp_path: Path
+    ) -> None:
+        config_path = tmp_path / ".pre-commit-config.yaml"
+        _ = config_path.write_text(
+            """repos:
+  - repo: local
+    hooks:
+      - name: hook listing name first
+        id: name-first-hook
+        entry: "true"
+        language: system
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+""",
+            encoding="utf-8",
+        )
+
+        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+trailing-whitespace\s*$", target_file=config_path)
+
+        updated = config_path.read_text(encoding="utf-8")
+
+        assert result.returncode == 0
+        assert "id: trailing-whitespace" not in updated
+        assert "id: name-first-hook" in updated
