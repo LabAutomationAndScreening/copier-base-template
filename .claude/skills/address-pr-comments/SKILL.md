@@ -77,6 +77,8 @@ Match each unresolved thread to the decision bead whose `external_ref` is its co
 - **Closed decision bead:** done, as its close reason says (posted, committed, skipped). Raise the thread in Phase 1 again only if a reply came after that close, and show the bead's decision with it.
 - **No decision bead:** never decided. It goes through Phase 1.
 
+An open decision bead whose comment isn't among the unresolved threads may have had its reply posted just before the run stopped, since Read leaves out a thread whose last comment is yours. Read its thread (pr-comments' Read with `--thread <id>`, the ID at the end of its `external_ref`): when one of your replies is there, or the thread is resolved, close the bead with `--reason "replied: <reply URL>"` (or `"resolved"`); otherwise treat it as an open decision bead above.
+
 Classify each reply draft:
 - **Still has `[COMMIT LINK]`:** its commit never happened. Re-enter Phase 2 for that comment alone, checking `git log` and `git diff @{u}` for work already done.
 - **Finalized:** approved but not posted, as far as the file says: pr-comments' Post deletes it once posted, but keeps it when a post timed out, which may still have gone through. So read the thread with `--thread <id>` first: if one of your replies already has this draft's text, ask whether to discard the file. Otherwise, with a matching unpushed commit it's waiting to be posted; without one it's an orphan, so ask.
