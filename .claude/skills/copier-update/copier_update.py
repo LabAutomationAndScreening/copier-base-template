@@ -141,6 +141,8 @@ def resolve_src_url(src_path: str) -> str:
     return src_path
 
 
+# TODO: a key YAML quoted because it reads as a bool or null ('on', 'yes', 'null', ...) is not matched, so a
+# question with such a name is missed by new-questions and the commit check; handle it in the test-first rebuild.
 _TOP_LEVEL_KEY = re.compile(r"^([A-Za-z_][\w-]*):(?:[ \t]+(.*))?$")
 
 
