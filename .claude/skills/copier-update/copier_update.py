@@ -979,7 +979,7 @@ def unrecorded_answers(*, project: Path, answers_file: str, draft: dict[str, Any
     The update task runs copier with --defaults, so copier saves a new question's default without asking; this makes
     sure every answer the update added was still decided, and is on the record, rather than accepted unseen.
     """
-    before = _top_level_values(_git("show", f"HEAD:{answers_file}", cwd=project))
+    before = _top_level_values(_git("show", f"HEAD:./{answers_file}", cwd=project))
     after = _top_level_values((project / answers_file).read_text(encoding="utf-8"))
     recorded = {answer["name"] for answer in _new_answers(draft)}
     missing: list[str] = []
