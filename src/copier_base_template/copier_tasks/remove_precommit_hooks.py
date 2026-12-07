@@ -5,12 +5,57 @@ from pathlib import Path
 # ruff: noqa: T201 # the hooks need to print to stdout to show anything
 
 HOOK_ID_LINE = re.compile(r"^-\s+id:\s")
+REPO_LINE = re.compile(r"^-\s+repo:\s")
+LIST_ITEM_LINE = re.compile(r"^-\s")
 
 
 def _is_matching_hook_block(block_lines: list[str], hook_id_pattern: re.Pattern[str]) -> bool:
     if len(block_lines) == 0:
         return False
     return hook_id_pattern.search(block_lines[0]) is not None
+
+
+def _end_of_repo_block(lines: list[str], *, start: int) -> int:
+    indentation = len(lines[start]) - len(lines[start].lstrip())
+    block_end = start + 1
+    for index in range(start + 1, len(lines)):
+        stripped = lines[index].lstrip()
+        if stripped == "":
+            continue
+        if stripped.startswith("#"):
+            continue
+        if len(lines[index]) - len(stripped) <= indentation:
+            return block_end
+        block_end = index + 1
+    return block_end
+
+
+# TODO: consider supporting flow-style hook lists (`hooks: [{id: ...}]`): they have no block-style list item, so such a
+#  repo reads as having no hooks and is dropped whenever another repo's hook is removed
+def _has_hook(*, repo_body_lines: list[str]) -> bool:
+    for line in repo_body_lines:
+        if LIST_ITEM_LINE.match(line.lstrip()) is not None:
+            return True
+    return False
+
+
+def _drop_repo_blocks_without_hooks(lines: list[str]) -> list[str]:
+    output_lines: list[str] = []
+    index = 0
+
+    while index < len(lines):
+        if REPO_LINE.match(lines[index].lstrip()) is None:
+            output_lines.append(lines[index])
+            index += 1
+            continue
+
+        block_end = _end_of_repo_block(lines, start=index)
+        block_lines = lines[index:block_end]
+        if _has_hook(repo_body_lines=block_lines[1:]):
+            output_lines.extend(block_lines)
+        index = block_end
+
+    return output_lines
 
 
 def remove_hook_blocks(config_path: Path, hook_id_pattern: re.Pattern[str]) -> int:
@@ -57,6 +102,9 @@ def remove_hook_blocks(config_path: Path, hook_id_pattern: re.Pattern[str]) -> i
 
     if removed_count == 0:
         return 0
+
+    # pre-commit rejects a repo entry with an empty hooks list
+    output_lines = _drop_repo_blocks_without_hooks(output_lines)
 
     trailing_newline = "\n" if text.endswith("\n") else ""
     _ = config_path.write_text("\n".join(output_lines) + trailing_newline, encoding="utf-8")
