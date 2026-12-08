@@ -141,8 +141,8 @@ asked before acting. Then:
 - Rerun `checkout` for a repo when a step needs it, with the same branch and a path in this
   session's scratchpad; its `head` must match the notes.
 - A waiting verb (`ci`, `ai-review`, `review-watch`, `tag`) that was in flight died with the old
-  session: run it again, with the `--read-reply` IDs the notes list. `$BP status` shows where
-  every PR stands first.
+  session: run it again, passing `ai-review` and `review-watch` the `--read-reply` IDs the
+  notes list. `$BP status` shows where every PR stands first.
 - The old checkouts' `tmp/` went with the old scratchpad. Reports of pulls whose PR wasn't
   open yet are in `<origin>/tmp/backport-reports/<name>/` (Step 5.3), for Step 6.1 to post.
   `pr-body` needs
