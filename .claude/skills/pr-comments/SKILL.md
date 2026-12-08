@@ -31,6 +31,7 @@ in the PR's repo, relative to its root.
 .claude/skills/pr-comments/read.py <pr> --all [--repo OWNER/NAME]                  # every thread, resolved ones included
 .claude/skills/pr-comments/read.py <pr> --all --include-bot-comments [--repo OWNER/NAME]   # AI reviewers' top-level comments too
 .claude/skills/pr-comments/read.py <pr> --settled-by-reaction [--repo OWNER/NAME]  # unresolved threads a bot settled with a reaction
+.claude/skills/pr-comments/read.py <pr> --to-read [--repo OWNER/NAME]              # resolved threads where someone answered your reply
 ```
 
 A JSON array, oldest first, one entry per inline review thread, top-level comment or review body
@@ -61,13 +62,19 @@ with something to answer:
   that means no answer is coming. For now that's only CodeRabbit's 🚀 (`rocket`). Its 👀 (`eyes`) doesn't count: it
   means an answer is still on the way, and that answer can disagree. CodeRabbit resolves only threads it sees fixed, so
   such a thread stays open with nothing in it waiting on anyone; `--settled-by-reaction` lists them.
+- `to_read`: null, or `{id, url, author, created_at}` naming the newest comment of a resolved inline thread when it is
+  someone else's reply after one of yours. A reviewer can resolve a thread and raise a new point in the same reply
+  (CodeRabbit does), which the default output, leaving resolved threads out, would never show. CodeRabbit's plain
+  acceptances arrive the same way, so it means read it, not answer it: the thread isn't `open`, and the flag clears
+  once you reply. `--to-read` lists them.
 
 Left out of the default output: resolved threads, AI reviewers' (CodeRabbit, Copilot) top-level
 comments (summaries, walkthroughs, chat replies), and whatever the current user answered last (a
 thread whose last comment is theirs, a top-level comment or review body they replied to), unless
 that comment is an AI review finding or a verdict disputing their reply. `--all` brings back
 resolved and answered threads and comments (AI reviewers' top-level comments stay out), so an
-empty default output can be told apart from a PR whose threads are all resolved.
+empty default output can be told apart from a PR whose threads are all resolved. Before taking an
+empty default output to mean nothing is left after you replied, run `--to-read` too.
 `--include-bot-comments`, with `--all` or `--thread`, lists AI reviewers' top-level comments too,
 never as `open`, so you can confirm a reviewer acted on a command, such as CodeRabbit's "Reviews
 paused." after `@coderabbitai pause`.

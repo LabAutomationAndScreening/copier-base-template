@@ -9,7 +9,8 @@ Usage:
   read.py <pr_number> --needs-verification [--repo OWNER/NAME]   AI review findings with a reply awaiting a verdict
   read.py <pr_number> --thread <comment id> [--repo OWNER/NAME]  one thread or top-level comment, whatever its state
   read.py <pr_number> --settled-by-reaction [--repo OWNER/NAME]  unresolved threads a bot settled with a reaction
-  read.py <pr_number> --all [--repo OWNER/NAME]                  resolved and addressed threads and comments too
+  read.py <pr_number> --to-read [--repo OWNER/NAME]              resolved threads where someone answered your reply
+  read.py <pr_number> --all [--repo OWNER/NAME]                resolved and addressed threads and comments too
   read.py <pr_number> --all --include-bot-comments               AI reviewers' top-level comments too (or with --thread)
 
 Without --repo, the PR belongs to the current directory's origin remote. In place of --repo, --checkout PATH reads as
@@ -45,7 +46,8 @@ Outputs JSON array of comment threads to stdout. Each entry:
       "verdict_rounds": <number of verdicts posted so far>
     },
     "replies": [{"id", "url", "author", "author_is_bot", "body", "body_text", "created_at", "ai_review_verdict"}, ...],
-    "settled_by_reaction": null | {"reply_id", "reactor", "content", "created_at"}
+    "settled_by_reaction": null | {"reply_id", "reactor", "content", "created_at"},
+    "to_read": null | {"id", "url", "author", "created_at"}
   }
 
 When a comment is outdated, `line` falls back to `original_line`, which is a line number in original_commit_id, not in
@@ -83,6 +85,12 @@ its last comment and the reviewer has reacted to that reply with a reaction that
 rocket; its eyes means an answer is still on the way). Such a thread is addressed, so it is not in the default output,
 yet the reviewer won't resolve it either: CodeRabbit resolves only what it sees fixed. `--settled-by-reaction` lists
 these threads so a caller can offer to resolve them.
+
+`to_read` is set on a resolved inline thread whose newest comment is someone else's reply after one of the current
+user's, and names that comment. A reviewer can resolve a thread and raise a new point in the same reply (CodeRabbit
+does), and the default output leaves resolved threads out, so nothing else would show it. CodeRabbit's plain
+acceptances arrive the same way, so the flag means read it, not answer it: the thread is not `open`. Once the current
+user replies, their reply is the newest comment and the flag clears. `--to-read` lists these threads.
 
 `--all` brings back resolved and addressed threads and top-level comments, each with the `resolved` and `open` flags
 that say where it stands, so the caller can tell three resolved threads from none at all. AI reviewers' top-level
@@ -276,6 +284,28 @@ def _with_settling_reactions(
     for e in entries:
         e["settled_by_reaction"] = _settling_reaction(thread=e, owner=owner, repo=repo, current_user=current_user)
     return entries
+
+
+def _reply_to_read(*, thread: dict[str, Any], current_user: str) -> dict[str, Any] | None:
+    """Return the newest comment of a resolved inline thread when it is someone else's reply after the current user's.
+
+    A thread the current user never replied in is left out: a reviewer that resolves its own finding with a note, such
+    as one saying the finding was fixed, answers nobody.
+    """
+    if thread["type"] != "pulls/comments":
+        return None
+    if not thread["resolved"]:
+        return None
+    replies: list[dict[str, Any]] = thread["replies"]
+    if not replies:
+        return None
+    newest = replies[-1]
+    if newest["author"] == current_user:
+        return None
+    for reply in replies:
+        if reply["author"] == current_user:
+            return {key: newest[key] for key in ("id", "url", "author", "created_at")}
+    return None
 
 
 def _line_anchor(c: dict[str, Any]) -> tuple[str, int, str] | None:
@@ -536,7 +566,12 @@ def _with_ai_review(
                 "verdict_rounds": sum(1 for r in e["replies"] if r["ai_review_verdict"] is not None),
             }
         projected.append(
-            {**{k: v for k, v in e.items() if k != "_ai_review"}, "open": e["id"] in open_ids, "ai_review": ai_review}
+            {
+                **{k: v for k, v in e.items() if k != "_ai_review"},
+                "open": e["id"] in open_ids,
+                "ai_review": ai_review,
+                "to_read": _reply_to_read(thread=e, current_user=current_user),
+            }
         )
     return projected
 
@@ -589,12 +624,15 @@ def select(
     *,
     all_entries: bool,
     needs_verification: bool,
+    to_read: bool,
     thread_id: int | None,
 ) -> list[dict[str, Any]]:
     if thread_id is not None:
         return [e for e in entries if e["id"] == thread_id]
     if all_entries:
         return entries
+    if to_read:
+        return [e for e in entries if e["to_read"] is not None]
     if needs_verification:
         return [
             e
@@ -620,6 +658,11 @@ def main() -> None:
         "--settled-by-reaction",
         action="store_true",
         help="list unresolved inline threads whose bot reviewer settled your last reply with a reaction",
+    )
+    _ = selection.add_argument(
+        "--to-read",
+        action="store_true",
+        help="list resolved inline threads whose newest comment is someone else's reply after yours",
     )
     _ = selection.add_argument(
         "--all",
@@ -652,7 +695,11 @@ def main() -> None:
         else:
             comments = _with_settling_reactions(
                 select(
-                    entries, all_entries=args.all, needs_verification=args.needs_verification, thread_id=args.thread
+                    entries,
+                    all_entries=args.all,
+                    needs_verification=args.needs_verification,
+                    to_read=args.to_read,
+                    thread_id=args.thread,
                 ),
                 owner=pr.owner,
                 repo=pr.repo,
