@@ -33,11 +33,14 @@ def _run_hook(*, paths: list[Path]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_When_a_helper_method_follows_a_test_case__Then_the_hook_fails_naming_the_helper_s_location(tmp_path: Path):
+def test_When_a_helper_method_follows_a_test_case__Then_the_hook_fails_naming_the_helper_s_location_and_the_test_case_it_follows(
+    tmp_path: Path,
+):
     test_class = f"Test{_random_identifier()}"
+    test_case = f"test_{_random_identifier()}"
     helper = f"_{_random_identifier()}"
     source = f"""class {test_class}:
-    def test_{_random_identifier()}(self):
+    def {test_case}(self):
         pass
 
     def {helper}(self):
@@ -48,9 +51,12 @@ def test_When_a_helper_method_follows_a_test_case__Then_the_hook_fails_naming_th
     result = _run_hook(paths=[test_file])
 
     helper_line = _line_number(source=source, line=f"    def {helper}(self):")
+    helper_report = [line for line in result.stderr.splitlines() if line.startswith(f"{test_file}:{helper_line}: ")]
 
     assert result.returncode != 0
-    assert f"{test_file}:{helper_line}: {test_class}.{helper}" in result.stderr
+    assert len(helper_report) == 1, result.stderr
+    assert helper_report[0].startswith(f"{test_file}:{helper_line}: {test_class}.{helper}")
+    assert test_case in helper_report[0]
 
 
 def test_When_a_helper_method_precedes_every_test_case__Then_the_hook_passes(tmp_path: Path):
@@ -307,3 +313,54 @@ async def {helper}():
 
     assert result.returncode != 0
     assert f"{test_file}:{helper_line}: {helper}" in result.stderr
+
+
+def test_When_a_helper_method_follows_a_test_case_in_a_nested_test_class__Then_the_hook_fails_naming_the_helper_s_location(
+    tmp_path: Path,
+):
+    outer_class = f"Test{_random_identifier()}"
+    inner_class = f"Test{_random_identifier()}"
+    helper = f"_{_random_identifier()}"
+    source = f"""class {outer_class}:
+    class {inner_class}:
+        def test_{_random_identifier()}(self):
+            pass
+
+        def {helper}(self):
+            pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    helper_line = _line_number(source=source, line=f"        def {helper}(self):")
+
+    assert result.returncode != 0
+    assert f"{test_file}:{helper_line}: {outer_class}.{inner_class}.{helper}" in result.stderr
+
+
+def test_When_a_helper_function_follows_several_test_cases__Then_the_hook_names_the_first_of_them(tmp_path: Path):
+    first_test_case = f"test_{_random_identifier()}"
+    later_test_case = f"test_{_random_identifier()}"
+    helper = f"_{_random_identifier()}"
+    source = f"""def {first_test_case}():
+    pass
+
+
+def {later_test_case}():
+    pass
+
+
+def {helper}():
+    pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    helper_line = _line_number(source=source, line=f"def {helper}():")
+    helper_report = [line for line in result.stderr.splitlines() if line.startswith(f"{test_file}:{helper_line}: ")]
+
+    assert len(helper_report) == 1, result.stderr
+    assert first_test_case in helper_report[0]
+    assert later_test_case not in helper_report[0]
