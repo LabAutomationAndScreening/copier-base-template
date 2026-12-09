@@ -4,7 +4,7 @@ description: Watches another Claude Code session while it runs a skill, live, an
 when_to_use: /watch-skill-run, "watch the agent running /<skill>", "monitor that agent for deviations from the skill", "another agent just started /<skill>, watch it", "note problems and improvements while it runs".
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Bash(.claude/skills/watch-skill-run/transcript.py *), Bash(jq *), Bash(git log *), Bash(git show *), Bash(git diff *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git worktree list *), Bash(bd create *), Bash(bd update *), Bash(bd close *), Bash(bd show *), Bash(bd list *), Bash(bd export *), Bash(.claude/skills/pr-comments/read.py *), Read, Write, Edit, AskUserQuestion, ListAgents, Monitor, TaskStop
+allowed-tools: Bash(.claude/skills/watch-skill-run/transcript.py *), Bash(jq *), Bash(git log *), Bash(git show *), Bash(git diff *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git worktree list *), Bash(bd create *), Bash(bd update *), Bash(bd close *), Bash(bd show *), Bash(bd list *), Bash(.claude/skills/pr-comments/read.py *), Read, Write, Edit, AskUserQuestion, ListAgents, Monitor, TaskStop
 argument-hint: "[<skill name>]"
 ---
 

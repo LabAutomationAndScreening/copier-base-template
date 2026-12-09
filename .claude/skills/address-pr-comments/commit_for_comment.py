@@ -16,7 +16,7 @@ against the current directory, so give them as absolute paths. Pre-commit hooks 
 is never discarded: if the commit fails it is printed and nothing else happens.
 
 After the commit, it fills each reply file's placeholder with the new commit's link in the PR. With --bd it
-appends the commit and the reply text to that issue's description, closes the issue and exports the bd database.
+appends the commit and the reply text to that issue's description and closes the issue.
 
 Exit status 1 always means nothing was committed, so running it again is safe. Once the commit exists the exit status
 is 0, and anything that failed afterwards is listed under "errors" in the JSON it prints, to be fixed by hand rather
@@ -42,7 +42,6 @@ from utils import owner_repo_from_remote
 from utils import pr_commit_link
 
 COMMIT_TIMEOUT_SECONDS = 600
-BD_EXPORT_PATH = Path(".claude/.beads/issues-dump.jsonl")
 
 
 def _fail(message: str) -> NoReturn:
@@ -181,7 +180,6 @@ def _close_bd_issue(*, bd_root: Path, issue_id: str, commit: str, reply_file: Pa
     steps: list[tuple[list[str], str | None]] = [
         (["bd", "update", issue_id, "--stdin", "--json"], updated),
         (["bd", "close", issue_id, "--reason", "Addressed in PR review", "--json"], None),
-        (["bd", "export", "-o", str(BD_EXPORT_PATH)], None),
     ]
     for command, stdin in steps:
         try:
