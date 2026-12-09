@@ -163,6 +163,7 @@ For each comment:
    Then ask with one AskUserQuestion whose `question` is `<finding_id or author> (comment <n>; full text above and in <comment_file>): what should we do?`.
    - Top-level comments and review bodies have no `— <path> line …` part. A review body's findings each name their own file and lines.
    - When `line_changed` is true, write `(changed since; originally line <original_line> at <original_commit_id short>)` instead of the line.
+   - For a thread with replies after your last one (a `to_read` thread, or one Resume Mode sends back through Phase 1 for a newer comment), add each of those replies below the body, under `New since your last reply:`, with its author and full `body_text`: they are what the decision is about.
    - For an AI review finding, write `AI review finding <finding_id> (posted under <author>):`, and list its related findings below the body, with what was decided for each this run. For a disputed one, add the earlier reply and the objection under `The AI review verifier did not accept the earlier reply:`.
 
    Options:
