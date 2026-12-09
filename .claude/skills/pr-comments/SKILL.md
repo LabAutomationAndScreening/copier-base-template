@@ -69,8 +69,8 @@ with something to answer:
   once you reply. `--to-read` lists them.
 
 A resolved thread is settled, whoever resolved it and whether or not anyone said why: resolving it accepts the
-comment or rejects its premise, and nothing more is owed on it. Only a reply posted in it afterwards is left to
-read, which is what `to_read` flags.
+comment or rejects its premise, and nothing more is owed on it. Only someone else's reply after your last one is
+left to read, which is what `to_read` flags.
 
 Left out of the default output: resolved threads, AI reviewers' (CodeRabbit, Copilot) top-level
 comments (summaries, walkthroughs, chat replies), and whatever the current user answered last (a
