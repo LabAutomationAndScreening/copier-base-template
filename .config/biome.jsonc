@@ -16,7 +16,7 @@
       "**",
       // force-ignored (!!) because Biome treats any biome.jsonc it is handed as a config, so this file and the generated repos' copies of it would otherwise be rejected as a second root config
       "!!**/.config/biome.jsonc",
-      "!**/__snapshots__",
+      "!**/__*snapshots*__",
       "!**/vendor_files",
       "!**/generated", // codegen output stays exactly as the generator wrote it, so regenerating never shows formatting diffs
       "!**/schema.graphql", // exported by Strawberry from the Python schema
