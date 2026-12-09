@@ -223,6 +223,8 @@ Phase 2 drains the queue: once at the end of Phase 1, or at each "Flush queue no
 
 An independent AI agent checks each reply to an AI review finding and posts its verdict on the thread, much as CodeRabbit answers replies and resolves its own threads. It posts under the user's account **without their approval**. That's the one exception to posting only what the user approved: they chose it, and each verdict opens with a line naming the model that reached it.
 
+A reply in a resolved thread (a `to_read` one) gets no verifier: `post_verdict.py` refuses a verdict on a resolved thread, so the verifier would post nothing. Leave it out of `--comment-id` below, and list it in the report as answered without a verdict.
+
 Right after replies to AI review findings are posted (reply-only answers, a batch's replies, followers' replies):
 
 ```bash
@@ -244,7 +246,7 @@ First collect every verifier's result. If some are still running, say so and rep
 - comments addressed, with the files changed;
 - comments set aside for the template layer, each with its ID, path, owning template and agreed change;
 - replies posted;
-- verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap;
+- verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap, and the replies in resolved `to_read` threads, which get none ([Step 4b](#step-4b-verify-replies-to-ai-review-findings));
 - comments skipped or left open;
 - settled CodeRabbit threads, each with the reply or reaction that settled it and whether it was resolved, and settled `to_read` threads, each with its reply's ID, which a caller watching for such replies records (backport-copier-change passes it as `--read-reply`);
 - the PR's epic: close it when every child is closed, or list the decision beads still open (such as template-layer comments) and leave it open.
