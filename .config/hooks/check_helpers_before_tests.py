@@ -6,9 +6,9 @@ from pathlib import Path
 # a reason must follow as its own comment, holding at least one word
 _SUPPRESSION = re.compile(r"# lint-ignore: helpers-before-tests # (?=\S).*\w")
 _HOW_TO_FIX = (
-    "Move each member listed above the first test case it follows. When only some tests use it, consider grouping it "
-    "with them in a `Test...` class, or in a test file of their own. To keep one where it is, add "
-    "`# lint-ignore: helpers-before-tests # <reason>` at the end of the line reported for it."
+    "Move each member listed above the first test case it follows; when it serves only some tests, group it with "
+    "them in a `Test...` class, or move them to a file of their own, rather than moving it far from its users. To "
+    "keep one where it is, add `# lint-ignore: helpers-before-tests # <reason>` at the end of the line reported for it."
 )
 
 
