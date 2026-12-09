@@ -247,7 +247,7 @@ First collect every verifier's result. If some are still running, say so and rep
 - comments set aside for the template layer, each with its ID, path, owning template and agreed change;
 - replies posted;
 - verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap, and the replies in resolved `to_read` threads, which get none ([Step 4b](#step-4b-verify-replies-to-ai-review-findings));
-- comments skipped or left open;
+- comments skipped or left open, with the reply ID of each skipped `to_read` thread, which a caller records as it does a settled one's (below), since no reply of yours clears its flag;
 - settled CodeRabbit threads, each with the reply or reaction that settled it and whether it was resolved, and settled `to_read` threads, each with its reply's ID, which a caller watching for such replies records (backport-copier-change passes it as `--read-reply`);
 - the PR's epic: close it when every child is closed, or list the decision beads still open (such as template-layer comments) and leave it open.
 
