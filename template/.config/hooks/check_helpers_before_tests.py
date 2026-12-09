@@ -1,0 +1,1 @@
+../../../.config/hooks/check_helpers_before_tests.py

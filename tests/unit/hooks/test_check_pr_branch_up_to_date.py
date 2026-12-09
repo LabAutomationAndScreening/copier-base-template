@@ -97,6 +97,23 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
             ],
         )
 
+    def _shallow_clone_with_a_new_commit(self, tmp_path: Path) -> tuple[Path, str]:
+        """Clone the branch at depth 1, so the base's tip is out of its sight, and commit on it."""
+        shallow = tmp_path / "shallow"
+        base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
+        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=base_tip)
+        _ = git(
+            "clone",
+            "--depth",
+            "1",
+            "--branch",
+            self.repos.branch,
+            f"file://{self.repos.pushed_to}",
+            str(shallow),
+            cwd=tmp_path,
+        )
+        return shallow, commit(repo=shallow, message="on the shallow clone")
+
     def test_When_its_base_moved_on__Then_the_push_is_refused_naming_the_pull_request(self):
         moved_tip = move_base_on(self.repos)
         respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=moved_tip)
@@ -358,23 +375,6 @@ class TestGivenTheBranchHasAnOpenPullRequestInTheRepoItIsPushedTo:
 
         assert result.returncode == 1
         assert f"#{self.pr_number}" in result.stderr
-
-    def _shallow_clone_with_a_new_commit(self, tmp_path: Path) -> tuple[Path, str]:
-        """Clone the branch at depth 1, so the base's tip is out of its sight, and commit on it."""
-        shallow = tmp_path / "shallow"
-        base_tip = git("rev-parse", self.repos.base, cwd=self.repos.other)
-        respond_base_tip(fake_gh=self.fake_gh, repo=self.github_repo, base=self.repos.base, sha=base_tip)
-        _ = git(
-            "clone",
-            "--depth",
-            "1",
-            "--branch",
-            self.repos.branch,
-            f"file://{self.repos.pushed_to}",
-            str(shallow),
-            cwd=tmp_path,
-        )
-        return shallow, commit(repo=shallow, message="on the shallow clone")
 
     def test_When_pushed_from_a_shallow_clone_that_cannot_see_the_base__Then_the_push_is_refused_saying_to_unshallow_it(
         self, tmp_path: Path

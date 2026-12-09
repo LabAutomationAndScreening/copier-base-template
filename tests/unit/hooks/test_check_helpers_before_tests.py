@@ -1,7 +1,10 @@
+import re
 import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
+
+import yaml
 
 from .helpers import PROJECT_ROOT
 
@@ -31,6 +34,12 @@ def _run_hook(*, paths: list[Path]) -> subprocess.CompletedProcess[str]:
         text=True,
         timeout=60,
     )
+
+
+def _hooks_running_the_script() -> list[dict[str, object]]:
+    config = yaml.safe_load((PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    script = str(_HOOK_SCRIPT.relative_to(PROJECT_ROOT))
+    return [hook for repo in config["repos"] for hook in repo["hooks"] if script in hook.get("entry", "")]
 
 
 def test_When_a_helper_method_follows_a_test_case__Then_the_hook_fails_naming_the_helper_s_location_and_the_test_case_it_follows(
@@ -387,3 +396,23 @@ def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_i
     result = _run_hook(paths=[test_file])
 
     assert result.returncode == 0, result.stderr
+
+
+def test_When_pre_commit_picks_the_files_the_hook_checks__Then_it_picks_test_modules_and_nothing_else():
+    test_module_names = [
+        f"test_{_random_identifier()}.py",
+        f"tests/unit/{_random_identifier()}/test_{_random_identifier()}.py",
+    ]
+    other_names = [
+        f"tests/unit/{_random_identifier()}.py",
+        "tests/unit/conftest.py",
+        f"tests/unit/test_{_random_identifier()}.py.jinja",
+    ]
+
+    hooks = _hooks_running_the_script()
+
+    assert len(hooks) == 1
+    files = hooks[0]["files"]
+    assert isinstance(files, str)
+    assert [name for name in test_module_names if re.search(files, name) is None] == []
+    assert [name for name in other_names if re.search(files, name) is not None] == []
