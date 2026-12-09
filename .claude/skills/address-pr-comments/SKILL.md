@@ -245,7 +245,7 @@ A verifier that reports `post_verdict.py` refused because the PR head moved post
 
 First collect every verifier's result. If some are still running, say so and report them as they arrive. Then summarize:
 - comments addressed, with the files changed;
-- comments set aside for the template layer, each with its ID, path, owning template and agreed change;
+- comments set aside for the template layer, each with its ID, path, owning template and agreed change, and for a `to_read` thread the reply ID a caller records (below);
 - replies posted;
 - verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap, and the replies in resolved `to_read` threads, which get none ([Step 4b](#step-4b-verify-replies-to-ai-review-findings));
 - comments skipped or left open, with the reply ID of each skipped `to_read` thread, which a caller records as it does a settled one's (below), since no reply of yours clears its flag;

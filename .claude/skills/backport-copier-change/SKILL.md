@@ -379,6 +379,8 @@ For each repo:
      threads itself; once you reply, your reply is the thread's newest comment and the flag
      clears. Record the ID of each settled or skipped `to_read` thread its report lists the same
      way as a plain acceptance: a skip is the user's answer, and no reply clears its flag.
+     Record a new point set aside for a template-layer fix the same way: its decision bead keeps
+     the owed reply, and the ID only keeps the wait from stopping on it again.
    - `long_hold`: a reviewer's own note puts its next review on this head more than 10 minutes
      away (`holds` names each one, with `available_at` and `minutes_left`). Tell the user in a
      message, not a question, so nothing hangs if they don't see it: the PR, the reviewer, when
