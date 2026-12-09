@@ -364,3 +364,26 @@ def {helper}():
     assert len(helper_report) == 1, result.stderr
     assert first_test_case in helper_report[0]
     assert later_test_case not in helper_report[0]
+
+
+def test_When_a_decorated_helper_following_a_test_case_carries_a_suppression_on_its_def_line__Then_the_hook_passes(
+    tmp_path: Path,
+):
+    test_file = _write_test_file(
+        directory=tmp_path,
+        source=f"""import pytest
+
+
+def test_{_random_identifier()}():
+    pass
+
+
+@pytest.fixture
+def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_identifier()}
+    pass
+""",
+    )
+
+    result = _run_hook(paths=[test_file])
+
+    assert result.returncode == 0, result.stderr

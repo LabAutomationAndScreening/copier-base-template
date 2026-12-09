@@ -8,7 +8,7 @@ _SUPPRESSION = re.compile(r"# lint-ignore: helpers-before-tests # (?=\S).*\w")
 _HOW_TO_FIX = (
     "Move each member listed above the first test case it follows. When only some tests use it, consider grouping it "
     "with them in a `Test...` class, or in a test file of their own. To keep one where it is, add "
-    "`# lint-ignore: helpers-before-tests # <reason>` to its first line."
+    "`# lint-ignore: helpers-before-tests # <reason>` at the end of the line reported for it."
 )
 
 
