@@ -302,6 +302,25 @@ def test_When_a_helper_following_a_test_case_holds_the_suppression_text_in_a_str
     assert f"{test_file}:{helper_line}: {helper}" in result.stderr
 
 
+def test_When_a_type_alias_follows_a_test_case__Then_the_hook_fails_naming_the_alias_s_location(tmp_path: Path):
+    alias = f"_{_random_identifier()}"
+    statement = f"type {alias} = int"
+    source = f"""def test_{_random_identifier()}():
+    pass
+
+
+{statement}
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    alias_line = _line_number(source=source, line=statement)
+
+    assert result.returncode != 0
+    assert f"{test_file}:{alias_line}: {alias}" in result.stderr
+
+
 def test_When_an_annotated_assignment_follows_a_test_case__Then_the_hook_fails_naming_the_assignment_s_location(
     tmp_path: Path,
 ):

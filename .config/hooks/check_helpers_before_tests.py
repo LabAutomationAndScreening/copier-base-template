@@ -36,6 +36,8 @@ def _helper_name(member: ast.stmt) -> str | None:
         return ast.unparse(member.targets[0])
     if isinstance(member, ast.AnnAssign):
         return ast.unparse(member.target)
+    if isinstance(member, ast.TypeAlias):
+        return ast.unparse(member.name)
     return None
 
 
