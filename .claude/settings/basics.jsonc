@@ -3,6 +3,8 @@
   // General settings, environment variables, and UI customization
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "attribution": false,
+  // Idle compaction summarizes a long conversation left idle so that resuming it later does not reprocess its whole history uncached. That summary is made without the user choosing what to keep, so the detail of a long session can be gone when they come back to it. Turned off so a resumed session keeps its full history; `/compact <focus>` before stepping away still gives a cheap resume when wanted.
+  "idleCompaction": false,
   // A template repository holds, under template/, the copies of AGENTS.md and .claude/rules that generated repositories receive. Claude Code loads such a nested copy as live instructions whenever a file beside it is read, on top of the repository's own, and .claudeignore does not stop that.
   "claudeMdExcludes": [
     // Deliberately not anchored on /workspaces like the tmp/ patterns below: a template repository is then covered wherever it is checked out (a scratch checkout, a clone outside a devcontainer). The price is that a repository checked out beneath a directory itself named template loses its own instructions, and nothing in this template chain checks one out there.
