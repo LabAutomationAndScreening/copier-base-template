@@ -11,13 +11,15 @@ def _misplaced_members_of_scope(*, path: str, lines: list[str], body: list[ast.s
     problems: list[str] = []
     seen_test_case = False
     for member in body:
-        if isinstance(member, ast.FunctionDef):
+        if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if member.name.startswith("test"):
                 seen_test_case = True
                 continue
             member_name = member.name
         elif isinstance(member, ast.Assign):
             member_name = ast.unparse(member.targets[0])
+        elif isinstance(member, ast.AnnAssign):
+            member_name = ast.unparse(member.target)
         elif isinstance(member, ast.ClassDef):
             if member.name.startswith("Test"):
                 seen_test_case = True

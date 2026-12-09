@@ -265,3 +265,45 @@ def test_When_a_helper_following_a_test_case_carries_a_suppression_whose_reason_
 
     assert result.returncode != 0
     assert f"{test_file}:{helper_line}: {helper}" in result.stderr
+
+
+def test_When_an_annotated_assignment_follows_a_test_case__Then_the_hook_fails_naming_the_assignment_s_location(
+    tmp_path: Path,
+):
+    name = f"_{_random_identifier()}"
+    assignment = f"{name}: int = 0"
+    source = f"""def test_{_random_identifier()}():
+    pass
+
+
+{assignment}
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    assignment_line = _line_number(source=source, line=assignment)
+
+    assert result.returncode != 0
+    assert f"{test_file}:{assignment_line}: {name}" in result.stderr
+
+
+def test_When_an_async_helper_function_follows_a_test_case__Then_the_hook_fails_naming_the_helper_s_location(
+    tmp_path: Path,
+):
+    helper = f"_{_random_identifier()}"
+    source = f"""def test_{_random_identifier()}():
+    pass
+
+
+async def {helper}():
+    pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    helper_line = _line_number(source=source, line=f"async def {helper}():")
+
+    assert result.returncode != 0
+    assert f"{test_file}:{helper_line}: {helper}" in result.stderr
