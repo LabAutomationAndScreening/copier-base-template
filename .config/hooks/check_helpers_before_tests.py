@@ -15,7 +15,6 @@ _HOW_TO_FIX = (
 
 
 def _test_case_name(member: ast.stmt) -> str | None:
-    """Return the member's name when pytest collects it as a test case, else None."""
     if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
         if member.name.startswith("test"):
             return member.name
@@ -28,7 +27,6 @@ def _test_case_name(member: ast.stmt) -> str | None:
 
 
 def _helper_name(member: ast.stmt) -> str | None:
-    """Return the name a helper defines, or None for a statement that defines none, such as an import."""
     if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return member.name
     if isinstance(member, ast.Assign):

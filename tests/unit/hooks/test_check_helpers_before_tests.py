@@ -26,7 +26,6 @@ def _line_number(*, source: str, line: str) -> int:
 
 
 def _run_hook(*, paths: list[Path]) -> subprocess.CompletedProcess[str]:
-    """Run the hook script the way pre-commit does, with the staged test files as arguments."""
     return subprocess.run(  # noqa: S603 # our own hook script
         [sys.executable, str(_HOOK_SCRIPT), *(str(path) for path in paths)],
         check=False,
