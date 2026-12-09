@@ -57,6 +57,9 @@ def _is_suppressed(*, comments: dict[int, str], line: int) -> bool:
 def _misplaced_members_of_scope(*, path: str, comments: dict[int, str], body: list[ast.stmt], prefix: str) -> list[str]:
     problems: list[str] = []
     first_test_case: str | None = None
+    # TODO: statements nested in if/try/with blocks aren't looked into, so a helper or test case defined inside one
+    # goes unseen. No test file in this template chain does that today; if one starts to, treat those blocks'
+    # statements as part of the enclosing scope.
     for member in body:
         test_case_name = _test_case_name(member)
         if test_case_name is not None:
