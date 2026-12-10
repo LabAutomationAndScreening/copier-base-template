@@ -198,6 +198,23 @@ class TestWhenTaskRunAgainstDestination:
         content = (dst_dir / "README.md").read_text(encoding="utf-8")
         assert content == file_content + "\n" + expected_markdown_comment + "\n"
 
+    def test_Given_a_managed_file_that_is_not_utf8_text__Then_it_is_listed_but_left_unchanged(
+        self, tmp_path: Path, faker: Faker
+    ) -> None:
+        binary_name = f"{faker.word()}.bin"
+        binary_content = b"\xff\xfe" + faker.binary(length=32)
+        template_dir = tmp_path / "template"
+        template_dir.mkdir()
+        (template_dir / binary_name).touch()
+        dst_dir = tmp_path / "destination"
+        dst_dir.mkdir()
+        _ = (dst_dir / binary_name).write_bytes(binary_content)
+
+        _ = _run_script(src_template_dir=template_dir, dst_dir=dst_dir, template_src=faker.url())
+
+        assert _read_manifest(dst_dir)["templates"][0]["managed_files"] == [binary_name]
+        assert (dst_dir / binary_name).read_bytes() == binary_content
+
     def test_Given_broken_symlink_at_managed_path__Then_path_skipped(self, tmp_path: Path) -> None:
         template_dir = tmp_path / "template"
         template_dir.mkdir()
@@ -668,6 +685,27 @@ class TestManifest:
         assert "parent_src" in entry
         assert entry["parent_src"] == "https://github.com/org/parent-template"
 
+    def test_Given_a_copier_answers_file_without_src_path__Then_manifest_has_no_parent_src(
+        self, tmp_path: Path, faker: Faker
+    ) -> None:
+        template_dir = tmp_path / "template"
+        template_dir.mkdir()
+        config_dir = tmp_path / ".config"
+        config_dir.mkdir()
+        _ = (config_dir / ".copier-answers.yml").write_text(f"{faker.word()}: {faker.word()}\n", encoding="utf-8")
+        dst_dir = tmp_path / "destination"
+        dst_dir.mkdir()
+
+        _ = _run_script(
+            src_template_dir=template_dir,
+            dst_dir=dst_dir,
+            template_src="https://github.com/org/child-template",
+        )
+
+        entry = _read_manifest(dst_dir)["templates"][0]
+        assert entry["src"] == "https://github.com/org/child-template"
+        assert "parent_src" not in entry
+
     def test_manifest_no_parent_src_when_no_copier_answers(self, tmp_path: Path) -> None:
         template_dir = tmp_path / "template"
         template_dir.mkdir()
@@ -731,6 +769,35 @@ class TestManifest:
         # app.py header references the child template URL
         app_content = (dst_dir / "app.py").read_text(encoding="utf-8")
         assert "https://github.com/org/child-template" in app_content
+
+    def test_Given_an_ancestor_entry_with_its_own_parent_src__Then_that_parent_src_carries_into_the_destination(
+        self, tmp_path: Path, faker: Faker
+    ) -> None:
+        ancestor_src = faker.url()
+        ancestor_parent_src = faker.url()
+        template_dir = tmp_path / "template"
+        template_dir.mkdir()
+        shared_file = f"{faker.word()}.py"
+        (template_dir / shared_file).touch()
+        _ = (tmp_path / ".copier-managed-files.json").write_text(
+            json.dumps(
+                {
+                    "templates": [
+                        {"src": ancestor_src, "parent_src": ancestor_parent_src, "managed_files": [shared_file]},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        dst_dir = tmp_path / "destination"
+        dst_dir.mkdir()
+        _ = (dst_dir / shared_file).write_text("x = 1\n", encoding="utf-8")
+
+        _ = _run_script(src_template_dir=template_dir, dst_dir=dst_dir, template_src=faker.url())
+
+        entries = {t["src"]: t for t in _read_manifest(dst_dir)["templates"]}
+        assert entries[ancestor_src]["managed_files"] == [shared_file]
+        assert entries[ancestor_src].get("parent_src") == ancestor_parent_src
 
     def test_ancestor_jinja_suffix_resolved_for_attribution(self, tmp_path: Path) -> None:
         # Ancestor manifest records "template/README.md.jinja" (base stamped child template with the
