@@ -328,7 +328,8 @@ repos:
         entry: '(?!# pragma: (?:no cover|no branch|exclude file) # \S(?=[^\n]*\w))(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
         language: pygrep
         types: [python]
-        exclude: ^tests/unit/(hooks/test_coverage_pragma_needs_reason|test_coverage_config)\.py$ # their cases are malformed pragmas on purpose
+        # coverage never measures test code, so a pragma there excludes nothing (and these hooks' own tests hold malformed ones on purpose)
+        exclude: (^|/)tests/
 
   - repo: local
     hooks:
