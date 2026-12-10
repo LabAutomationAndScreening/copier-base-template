@@ -138,7 +138,6 @@ leave its base on `main`; it shows all of them until they merge.
 
 ```bash
 bd update <child> --status in_progress --append-notes "branch <layer-branch>, base <base>, PR #<n>, head <sha>, review <id>" --json
-bd export -o <repo-root>/.claude/.beads/issues-dump.jsonl
 ```
 
 ## 11. While the layer is in review
