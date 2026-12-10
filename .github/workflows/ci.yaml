@@ -185,6 +185,17 @@ jobs:
             exit 1
           fi
 
+      - name: Confirm instantiated template measures src but not the taskfile scripts # copier.yaml's remove_matching_lines.py task strips only the scripts line
+        run: |
+          if grep -q -- '--cov=\.config/taskfiles/scripts' ./new-template/pytest.ini; then
+            echo "pytest.ini in the instantiated template still measures .config/taskfiles/scripts"
+            exit 1
+          fi
+          if ! grep -q -- '--cov=src' ./new-template/pytest.ini; then
+            echo "pytest.ini in the instantiated template no longer measures src"
+            exit 1
+          fi
+
       - name: Delete files from initial repo
         run: |
           # Delete everything except the folder containing the instantiated template, including dotfiles so that none of them can mask one missing from the instantiated template
