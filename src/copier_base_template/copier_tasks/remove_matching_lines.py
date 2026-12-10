@@ -7,9 +7,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Remove every line of a file that matches a regex.")
     _ = parser.add_argument("--target-file", required=True)
     _ = parser.add_argument("--line-regex", required=True, help="Searched within each line, including its line ending.")
+    _ = parser.add_argument(
+        "--missing-ok",
+        action="store_true",
+        help="Succeed without changing anything when the target file doesn't exist.",
+    )
     args = parser.parse_args()
     target_file = Path(args.target_file)
     if not target_file.exists():
+        if not args.missing_ok:
+            parser.error(f"{target_file} not found; pass --missing-ok if it may legitimately be absent")
         print(f"{target_file} not found; nothing to remove.")  # noqa: T201 # copier task output must reach the user
         return
     line_pattern = re.compile(args.line_regex)
