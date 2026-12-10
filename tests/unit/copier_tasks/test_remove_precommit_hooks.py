@@ -95,6 +95,33 @@ class TestRemovePrecommitHooksViaSubprocess:
         assert result.returncode == 0
         assert "repo: https://github.com/gruntwork-io/pre-commit" not in updated
 
+    def test_Given_a_hook_holding_a_more_indented_id_line__When_that_hook_is_removed__Then_the_nested_lines_go_with_it(
+        self, tmp_path: Path
+    ) -> None:
+        config_path = tmp_path / ".pre-commit-config.yaml"
+        _ = config_path.write_text(
+            """repos:
+  - repo: local
+    hooks:
+      - id: hook-to-remove
+        entries:
+          - id: nested-entry
+            value: 1
+      - id: hook-to-keep
+        entry: "true"
+""",
+            encoding="utf-8",
+        )
+
+        result = self._run_script(hook_id_regex=r"^\s*-\s+id:\s+hook-to-remove\s*$", target_file=config_path)
+
+        updated = config_path.read_text(encoding="utf-8")
+
+        assert result.returncode == 0
+        assert "id: hook-to-keep" in updated
+        assert "id: hook-to-remove" not in updated
+        assert "id: nested-entry" not in updated
+
     def test_Given_a_repo_whose_hook_lists_name_before_id__When_another_repos_hook_is_removed__Then_that_repo_is_kept(
         self, tmp_path: Path
     ) -> None:
