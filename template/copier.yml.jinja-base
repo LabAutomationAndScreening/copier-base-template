@@ -66,6 +66,10 @@ configure_python_asyncio:
     type: bool
     help: Will python code be using asyncio?
     default: no{% endraw %}{% endif %}{% raw %}
+measure_subprocess_coverage:
+    type: bool
+    help: Should coverage also measure the Python processes the tests start (coverage's patch = subprocess)? Only worth it when tests run this repo's own code as a subprocess.
+    default: no
 {% endraw %}
 python_version:
     type: str
@@ -201,7 +205,14 @@ pnpm_minimum_release_age_exclude:
   - command: |
         python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_matching_lines.py' \
             --line-regex '^\s+--cov=\.config/taskfiles/scripts\s*$' \
-            --target-file pytest.ini
+            --target-file pytest.ini{% endraw %}{% if template_uses_python %}{% raw %}
+  # patch = subprocess measures every Python process the tests start, which only a repo testing its own code through
+  # subprocesses wants. Runs before any task of a child template that moves .config/.coveragerc (one moves it to backend/).
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_matching_lines.py' \
+            --line-regex '^patch = subprocess\s*$' \
+            --target-file .config/.coveragerc
+    when: "{{ not measure_subprocess_coverage }}"{% endraw %}{% endif %}{% raw %}
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`
