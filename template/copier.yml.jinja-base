@@ -208,12 +208,12 @@ pnpm_minimum_release_age_exclude:
             --target-file pytest.ini{% endraw %}{% if template_uses_python %}{% raw %}
   # patch = subprocess measures every Python process the tests start, which only a repo testing its own code through
   # subprocesses wants. Runs before any task of a child template that moves .config/.coveragerc (one moves it to backend/);
-  # --missing-ok because on a later update a file moved that way, or one a child template excludes, isn't there.
+  # --missing-file-ok because on a later update a file moved that way, or one a child template excludes, isn't there.
   - command: |
         python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_matching_lines.py' \
             --line-regex '^patch = subprocess\s*$' \
             --target-file .config/.coveragerc \
-            --missing-ok
+            --missing-file-ok
     when: "{{ not measure_subprocess_coverage }}"{% endraw %}{% endif %}{% raw %}
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
