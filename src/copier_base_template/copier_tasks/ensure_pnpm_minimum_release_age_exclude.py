@@ -34,8 +34,7 @@ def _existing_patterns(*, workspace_dir: Path) -> list[str]:
     entries: list[object] = parsed
     patterns: list[str] = []
     for entry in entries:
-        if not isinstance(entry, str):
-            continue
+        assert isinstance(entry, str), f"pnpm only loads a {_SETTING_NAME} of strings, but returned {entry!r}"
         patterns.append(entry)
     return patterns
 
