@@ -122,7 +122,6 @@ so.
 ```bash
 bd close <merged-child> --reason "Merged as #<pr>" --json
 bd update <dependent-child> --append-notes "brought onto main at <sha> after #<parent-pr> merged; verified" --json
-bd export -o <repo-root>/.claude/.beads/issues-dump.jsonl
 ```
 
 Update the epic's status line too.

@@ -253,8 +253,6 @@ instead (see `.claude/skills/split-branch-into-prs/references/build-layer.md`).
   earlier, as soon as the parent is pushed, and
   `.claude/skills/split-branch-into-prs/references/build-layer.md` says how to tell.
 - **Relate the epic to earlier work** with `bd dep relate <epic> <earlier epic>`.
-- **Export after every create, update or dependency change** with
-  `bd export -o <repo-root>/.claude/.beads/issues-dump.jsonl`.
 - **Pass acceptance and notes inline.** They have no file flag, so quote them with care.
 
 ## Planning pitfalls

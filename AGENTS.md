@@ -80,12 +80,14 @@ bd update <id> --priority 1 --json
 bd close <id> --reason "Completed" --json
 ```
 
-**Creating human readable file:**
-After every CRUD command on an issue, export it:
+**Exporting to a file (only when asked):**
+bd keeps its issues in its own database. When the user asks for a readable copy of them, export it:
 
 ```bash
 bd export -o [relative path to repository root]/.claude/.beads/issues-dump.jsonl
 ```
+
+Don't export unless the user asks.
 
 ### Issue Types
 
@@ -112,9 +114,6 @@ bd export -o [relative path to repository root]/.claude/.beads/issues-dump.jsonl
 4. **Discover new work?** Create linked issue:
    - `bd create "Found bug" --description="Details about what was found" -p 1 --deps discovered-from:<parent-id> --json`
 5. **Complete**: `bd close <id> --reason "Done" --json`
-
-After each command that changes an issue, run the export from Quick Start.
-
 
 ### Important Rules
 
