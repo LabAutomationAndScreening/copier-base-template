@@ -22,13 +22,19 @@ def _missing_and_excluded_lines(module: Path) -> tuple[list[int], list[int]]:
     return missing, excluded
 
 
-def _missing_branches(module: Path) -> list[list[int]]:
-    """Return the module's missing branches after running it under the repo's coverage config."""
+def _coverage_report(module: Path) -> dict[str, dict[str, object]]:
+    """Run the module under the repo's coverage config and return the JSON report's files, keyed by file name."""
     data_file = module.with_suffix(".coverage")
     report_file = module.with_suffix(".json")
     rcfile = f"--rcfile={_COVERAGE_CONFIG}"
     _ = subprocess.run(  # noqa: S603 # runs coverage on a module the test wrote
         [sys.executable, "-m", "coverage", "run", rcfile, f"--data-file={data_file}", str(module)],
+        check=True,
+        cwd=module.parent,
+    )
+    # the config's patch = subprocess has every process write its own data file, so they are combined first
+    _ = subprocess.run(  # noqa: S603 # merges the coverage data written just above
+        [sys.executable, "-m", "coverage", "combine", rcfile, f"--data-file={data_file}"],
         check=True,
         cwd=module.parent,
     )
@@ -38,8 +44,14 @@ def _missing_branches(module: Path) -> list[list[int]]:
         check=False,
         cwd=module.parent,
     )
-    report = json.loads(report_file.read_text(encoding="utf-8"))
-    missing_branches = report["files"][module.name]["missing_branches"]
+    files = json.loads(report_file.read_text(encoding="utf-8"))["files"]
+    assert isinstance(files, dict)
+    return files
+
+
+def _missing_branches(module: Path) -> list[list[int]]:
+    """Return the module's missing branches after running it under the repo's coverage config."""
+    missing_branches = _coverage_report(module)[module.name]["missing_branches"]
     assert isinstance(missing_branches, list)
     return missing_branches
 
@@ -150,3 +162,16 @@ class TestCoverageConfigExclusions:
 
         assert _FUNCTION_BODY_LINE in excluded
         assert _FUNCTION_BODY_LINE not in missing
+
+    def test_When_a_measured_module_runs_another_as_a_subprocess__Then_the_other_modules_lines_are_covered(self):
+        child = self.module.with_name(f"child_{uuid4().hex[:8]}.py")
+        _ = child.write_text(f"def {self.function_name}():\n    return 1\n{self.function_name}()\n", encoding="utf-8")
+        _ = self.module.write_text(
+            f"import subprocess\nimport sys\nsubprocess.run([sys.executable, {str(child)!r}], check=True)\n",
+            encoding="utf-8",
+        )
+
+        report = _coverage_report(self.module)
+
+        assert child.name in report
+        assert report[child.name]["missing_lines"] == []
