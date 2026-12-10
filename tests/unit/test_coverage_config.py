@@ -40,10 +40,9 @@ def _coverage_report(module: Path) -> dict[str, dict[str, object]]:
         check=True,
         cwd=module.parent,
     )
-    # check=False: the json command exits non-zero when the module falls short of the config's fail_under
     _ = subprocess.run(  # noqa: S603 # reads back the coverage data written just above
         [sys.executable, "-m", "coverage", "json", rcfile, f"--data-file={data_file}", "-o", str(report_file)],
-        check=False,
+        check=False,  # the json command exits non-zero when the module falls short of the config's fail_under
         cwd=module.parent,
     )
     files = json.loads(report_file.read_text(encoding="utf-8"))["files"]
