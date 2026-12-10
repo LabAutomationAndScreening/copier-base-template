@@ -9,9 +9,9 @@ _HOOK_ID = "coverage-pragma-needs-reason"
 
 
 def _hook_pattern() -> re.Pattern[str]:
-    """Return the hook's entry compiled as pygrep compiles it, which only holds while the hook passes pygrep no args."""
     hook = pre_commit_hook(hook_id=_HOOK_ID)
     assert hook["language"] == "pygrep"
+    # pygrep compiles the entry of a hook given no args just like this, and searches each line with it
     assert "args" not in hook
     entry = hook["entry"]
     assert isinstance(entry, str)

@@ -13,7 +13,11 @@ _COPIER_CONFIGS = (PROJECT_ROOT / "copier.yaml", PROJECT_ROOT / "template" / "co
 
 
 def _configured_line_regex() -> str:
-    """Return the --line-regex both copier configs pass this task, so the tests check the pattern children really get."""
+    """Return the --line-regex both copier configs pass this task.
+
+    Reading it from copier.yaml and template/copier.yml.jinja-base, rather than restating it, makes these tests check the
+    pattern child templates and projects really get, and fail if the two configs drift apart.
+    """
     regexes = [
         match
         for config in _COPIER_CONFIGS
@@ -29,7 +33,6 @@ def _configured_line_regex() -> str:
 
 
 def _scripts_coverage_line() -> str:
-    """Return the line of this repo's pytest.ini that measures the taskfile scripts, the one children must not keep."""
     lines = [
         line
         for line in (PROJECT_ROOT / "pytest.ini").read_text(encoding="utf-8").splitlines()

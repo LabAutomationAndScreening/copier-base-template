@@ -16,14 +16,16 @@ _LINE_AFTER_THE_IF_BLOCK = 4
 
 
 def _missing_and_excluded_lines(module: Path) -> tuple[list[int], list[int]]:
-    """Return the module's missing and excluded lines as the repo's coverage config classifies them, with nothing run."""
+    """Return the module's missing and excluded lines as the repo's coverage config classifies them.
+
+    Nothing is run: coverage only parses the module, so every statement it doesn't exclude counts as missing.
+    """
     analysis = coverage.Coverage(data_file=None, config_file=str(_COVERAGE_CONFIG)).analysis2(str(module))
     _, _, excluded, missing, _ = analysis
     return missing, excluded
 
 
 def _coverage_report(module: Path) -> dict[str, dict[str, object]]:
-    """Run the module under the repo's coverage config and return the JSON report's files, keyed by file name."""
     data_file = module.with_suffix(".coverage")
     report_file = module.with_suffix(".json")
     rcfile = f"--rcfile={_COVERAGE_CONFIG}"
@@ -50,7 +52,6 @@ def _coverage_report(module: Path) -> dict[str, dict[str, object]]:
 
 
 def _missing_branches(module: Path) -> list[list[int]]:
-    """Return the module's missing branches after running it under the repo's coverage config."""
     missing_branches = _coverage_report(module)[module.name]["missing_branches"]
     assert isinstance(missing_branches, list)
     return missing_branches
