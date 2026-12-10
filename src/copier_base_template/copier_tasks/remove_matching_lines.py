@@ -27,8 +27,12 @@ def main() -> None:
         print(f"{target_file} not found; nothing to remove.")  # noqa: T201 # copier task output must reach the user
         return
     line_pattern = re.compile(args.line_regex)
-    lines = target_file.read_text(encoding="utf-8").splitlines(keepends=True)
-    _ = target_file.write_text("".join(line for line in lines if line_pattern.search(line) is None), encoding="utf-8")
+    # bytes in and out, so every kept line keeps the ending it had (text mode would rewrite \r\n)
+    lines = target_file.read_bytes().decode("utf-8").splitlines(keepends=True)
+    kept_lines = [line for line in lines if line_pattern.search(line) is None]
+    if len(kept_lines) == len(lines):
+        return
+    _ = target_file.write_bytes("".join(kept_lines).encode("utf-8"))
 
 
 if __name__ == "__main__":
