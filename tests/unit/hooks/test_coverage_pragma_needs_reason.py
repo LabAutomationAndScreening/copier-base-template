@@ -1,29 +1,21 @@
 import re
 
 import pytest
-import yaml
 from faker import Faker
 
-from .helpers import PROJECT_ROOT
+from .helpers import pre_commit_hook
 
 _HOOK_ID = "coverage-pragma-needs-reason"
 
 
-def _hook() -> dict[str, str]:
-    config = yaml.safe_load((PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
-    hooks = [hook for repo in config["repos"] for hook in repo["hooks"] if hook["id"] == _HOOK_ID]
-    assert len(hooks) == 1
-    hook = hooks[0]
-    assert isinstance(hook, dict)
-    return hook
-
-
 def _hook_pattern() -> re.Pattern[str]:
     """Return the hook's entry compiled as pygrep compiles it, which only holds while the hook passes pygrep no args."""
-    hook = _hook()
+    hook = pre_commit_hook(hook_id=_HOOK_ID)
     assert hook["language"] == "pygrep"
     assert "args" not in hook
-    return re.compile(hook["entry"])
+    entry = hook["entry"]
+    assert isinstance(entry, str)
+    return re.compile(entry)
 
 
 class TestCoveragePragmaNeedsReasonHookFiles:
@@ -32,7 +24,10 @@ class TestCoveragePragmaNeedsReasonHookFiles:
     ):
         path = f"{faker.word()}/tests/{faker.word()}/test_{faker.word()}.py"
 
-        excluded = re.search(_hook()["exclude"], path) is not None
+        exclude = pre_commit_hook(hook_id=_HOOK_ID)["exclude"]
+        assert isinstance(exclude, str)
+
+        excluded = re.search(exclude, path) is not None
 
         assert excluded
 
@@ -42,6 +37,7 @@ class TestCoveragePragmaNeedsReasonHook:
     def _setup(self, faker: Faker):
         self.code = f"{faker.word()} = {faker.pyint()}"
         self.reason = faker.sentence()
+        self.word = faker.word()
 
     @pytest.mark.parametrize(
         "pragma",
@@ -64,6 +60,7 @@ class TestCoveragePragmaNeedsReasonHook:
             pytest.param("# pragma: no cover", id="no-cover-without-a-reason"),
             pytest.param("# pragma: no cover # ", id="no-cover-with-an-empty-reason"),
             pytest.param("# pragma: no cover # ...", id="no-cover-with-a-reason-of-no-words"),
+            pytest.param("# pragma: no cover # {word}", id="no-cover-with-a-one-word-reason"),
             pytest.param("# pragma: no branch", id="no-branch-without-a-reason"),
             pytest.param("# pragma: exclude file", id="exclude-file-without-a-reason"),
             pytest.param("# pragma:no cover # {reason}", id="no-space-after-the-colon"),
@@ -74,7 +71,7 @@ class TestCoveragePragmaNeedsReasonHook:
         ],
     )
     def test_When_a_line_carries_a_malformed_pragma__Then_the_hook_flags_it(self, pragma: str):
-        line = f"{self.code}  {pragma.format(reason=self.reason)}"
+        line = f"{self.code}  {pragma.format(reason=self.reason, word=self.word)}"
 
         flagged = _hook_pattern().search(line) is not None
 

@@ -60,6 +60,7 @@ class TestCoverageConfigExclusions:
     @pytest.fixture(autouse=True)
     def _setup(self, faker: Faker, tmp_path: Path):
         self.reason = faker.sentence()
+        self.word = faker.word()
         self.module = tmp_path / f"module_{uuid4().hex[:8]}.py"
         self.function_name = f"function_{uuid4().hex[:8]}"
 
@@ -90,10 +91,11 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: no cover", id="no-cover-without-a-reason"),
             pytest.param("# pragma: no cover # ", id="no-cover-with-an-empty-reason"),
             pytest.param("# pragma: no cover # ...", id="no-cover-with-a-reason-of-no-words"),
+            pytest.param("# pragma: no cover # {word}", id="no-cover-with-a-one-word-reason"),
         ],
     )
     def test_When_a_no_cover_pragma_is_malformed__Then_its_line_is_not_excluded(self, pragma: str):
-        self._write_function_whose_body_carries(pragma)
+        self._write_function_whose_body_carries(pragma.format(word=self.word))
 
         missing, excluded = _missing_and_excluded_lines(self.module)
 
@@ -115,10 +117,13 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: exclude file", id="exclude-file-without-a-reason"),
             pytest.param("# pragma: exclude file # ", id="exclude-file-with-an-empty-reason"),
             pytest.param("# pragma: exclude file # ...", id="exclude-file-with-a-reason-of-no-words"),
+            pytest.param("# pragma: exclude file # {word}", id="exclude-file-with-a-one-word-reason"),
         ],
     )
     def test_When_a_files_exclude_file_pragma_is_malformed__Then_its_lines_are_still_missing(self, pragma: str):
-        _ = self.module.write_text(f"def {self.function_name}():\n    return 1\n{pragma}\n", encoding="utf-8")
+        _ = self.module.write_text(
+            f"def {self.function_name}():\n    return 1\n{pragma.format(word=self.word)}\n", encoding="utf-8"
+        )
 
         missing, _ = _missing_and_excluded_lines(self.module)
 
@@ -137,12 +142,13 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: no branch", id="no-branch-without-a-reason"),
             pytest.param("# pragma: no branch # ", id="no-branch-with-an-empty-reason"),
             pytest.param("# pragma: no branch # ...", id="no-branch-with-a-reason-of-no-words"),
+            pytest.param("# pragma: no branch # {word}", id="no-branch-with-a-one-word-reason"),
         ],
     )
     def test_When_a_branch_never_taken_carries_a_malformed_no_branch_pragma__Then_the_branch_is_still_missing(
         self, pragma: str
     ):
-        self._write_function_whose_if_is_always_true_and_carries(pragma)
+        self._write_function_whose_if_is_always_true_and_carries(pragma.format(word=self.word))
 
         missing_branches = _missing_branches(self.module)
 
