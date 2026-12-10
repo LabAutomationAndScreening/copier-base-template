@@ -63,34 +63,34 @@ With `--resume` (e.g. `/address-pr-comments 42 --resume`), uncommitted changes a
 | Reply drafts | `ls <repo_root>/tmp/pr-reply-*.txt` |
 | In-progress bd issues | bd's issues with status in progress |
 | Decision beads | the children of the PR's epic, closed ones included (the epic as [Conventions](#conventions) finds it; no epic means no decisions) |
-| Unresolved threads | pr-comments' Read, actionable threads |
+| Threads to answer | pr-comments' Read: the actionable threads, and the `--to-read` threads (resolved, with someone else's reply after yours) |
 | Replies awaiting a verdict | `.claude/skills/address-pr-comments/verifier_prompt.py --pr <pr> --all-awaiting [--checkout <path>]` |
 
-First check every open decision bead against its thread, whether or not the thread is among the unresolved ones, since Read leaves out a thread whose last comment is yours and a reviewer may have commented after the decision or after its reply. Read the thread (pr-comments' Read with `--thread <id>`, the ID at the end of the bead's `external_ref`); for a bead without a `decided on` line, every comment after the root counts as newer:
+First check every open decision bead against its thread, whether or not the thread is among the threads to answer, since Read leaves out a thread whose last comment is yours and a reviewer may have commented after the decision or after its reply. Read the thread (pr-comments' Read with `--thread <id>`, the ID at the end of the bead's `external_ref`); for a bead without a `decided on` line, every comment after the root counts as newer:
 - When a reply of yours newer than the bead's `decided on` comment is there, it was posted just before the run stopped: close the bead with the reason "replied: <your newest reply's URL>", then treat the thread as a closed decision bead below, so a comment newer than that reply still goes through Phase 1.
-- When the thread is resolved with no such reply, close the bead with the reason "resolved: <URL of the thread's newest comment>".
-- When the thread has a comment newer than the `decided on` one that isn't a reply of yours (a verifier's verdict counts as someone else's), the decision never saw it: the thread goes back through Phase 1 with the bead's decision shown, and the bead is rewritten if the decision changes.
+- When the thread is resolved with no such reply and has no `to_read` set (a resolved thread with `to_read` still awaits your answer), close the bead with the reason "resolved: <URL of the thread's newest comment>".
+- When the thread has a comment newer than the `decided on` one that isn't a reply of yours (a verifier's verdict counts as someone else's), the decision never saw it: the thread goes back through Phase 1 with the bead's decision shown, and the bead is rewritten if the decision changes. Until Phase 1 settles it, nothing of the old decision runs: no Phase 2 change or commit for it, and no post of its draft, placeholder or finalized. It carries on as below only if the decision stands, and its draft, written before the newer comment, is posted only if it still answers that comment; otherwise its draft is dropped and the reply drafted and approved again as its decision drafts one (in Phase 1 for "Reply only", in Phase 2 for a code change), then linked with `commit_link.py` to the commit its bead records when its change is already committed.
 - Otherwise the bead is carried over as an open decision bead below.
 
-Match each unresolved thread to the decision bead whose `external_ref` is its comment's URL:
+Match each thread to answer to the decision bead whose `external_ref` is its comment's URL:
 - **Open decision bead:** decided, not finished. Carry the decision and the user's notes over from the bead, and never ask for that comment's decision again. "Make code changes" goes back into the Phase 2 queue, a follower waits for its covering comment again, "Fix in the template layer" stays set aside until the copier pull carrying its fix is on the PR (once the skill that started the run names that pull commit, or the user does when asked, it goes back through Phase 1 for the reply-only answer [Fix in the template layer](#step-3-phase-1--collect-decisions) describes, linked with `--commit <pull commit>`, and its bead closes once that reply is posted), and a "Reply only" bead without a posted reply goes back to drafting its reply. The exception is a "Make code changes" or follower bead with a commit this branch has, pushed or not (an ancestor of HEAD): the one its notes record (`committed <hash>`), or, when the run stopped before that note was added, the one its comment's finalized draft links, which `commit_for_comment.py` filled in at commit, recorded on the bead first, unless the bead's notes list that commit as a superseded decision's: such a draft is **superseded** (below), not this decision's. Its change is done and only its reply is left: its finalized draft (below), or, when it has none, a reply drafted and approved now as Phase 2 drafts one, then linked to that commit with `commit_link.py`, so the change is never redone.
 - **Closed decision bead:** done, as its close reason says (replied, resolved, skipped). Raise the thread in Phase 1 again only if it has a comment newer than the one the bead settled: the reply its `replied:` reason links, the comment its `resolved:` reason links, or for a skip the comment its `skipped:` reason names. Show the bead's decision with it.
 - **No decision bead:** never decided. It goes through Phase 1.
 
 Classify each reply draft:
 - **Still has `[COMMIT LINK]`:** its commit never happened. Re-enter Phase 2 for that comment alone, checking `git log` and `git diff @{u}` for work already done.
-- **Finalized:** approved but not posted, as far as the file says: pr-comments' Post deletes it once posted, but keeps it when a post timed out, which may still have gone through. Whatever the comment's current decision, when its decision bead's notes list the commit the draft links as a superseded decision's, it's **superseded**: most likely left over from before the decision changed, though a new decision can link that commit again (a "Reply only" naming it). So it's neither posted nor deleted here: list it in the inventory with its text, and discard it only once the user confirms, as an orphan is; one the user keeps is classified as below. Otherwise read the thread with `--thread <id>` first: if one of your replies already has this draft's text, ask whether to discard the file. Otherwise it's waiting to be posted when its commit is still unpushed, or when its comment's decision bead records a commit the PR already has (the push went through, the post didn't): post that one as pr-comments' Post says, with `--commit <hash>`, then close its bead. Without either, it's an orphan, so ask.
-- **Its comment is no longer unresolved:** an orphan (someone resolved it). Ask whether to discard it.
+- **Finalized:** approved but not posted, as far as the file says: pr-comments' Post deletes it once posted, but keeps it when a post timed out, which may still have gone through. Whatever the comment's current decision, when its decision bead's notes list the commit the draft links as a superseded decision's, it's **superseded**: most likely left over from before the decision changed, though a new decision can link that commit again (a "Reply only" naming it). So it's neither posted nor deleted here: list it in the inventory with its text, and discard it only once the user confirms, as an orphan is; one the user keeps is shown again beside the bead's current decision and is classified as below only once the user approves it as that decision's answer; otherwise it is discarded and the reply drafted again. A finalized draft whose thread goes back through Phase 1 (it has a comment newer than its bead's `decided on` one, as above) is **held**: neither posted nor discarded here, since that comment may change the decision the draft answers. Once Phase 1 has settled that thread, it's posted as below only if the decision stands; a changed decision deletes it with the bead's rewrite ([Conventions](#conventions)). Otherwise read the thread with `--thread <id>` first: if one of your replies already has this draft's text, ask whether to discard the file. Otherwise it's waiting to be posted when its commit is still unpushed, or when its comment's decision bead records a commit the PR already has (the push went through, the post didn't): post that one as pr-comments' Post says, with `--commit <hash>`, then close its bead. Without either, it's an orphan, so ask.
+- **Its comment is no longer among the threads to answer:** an orphan (someone resolved it). Ask whether to discard it.
 
 Classify each uncommitted path as a **leftover**, the change a placeholder draft's comment was being given, or **unrelated**, anything else. `commit_for_comment.py` commits a path's whole content, so an unrelated edit in a path a leftover touches would go into that commit too: such a path counts as unrelated.
 
-Write the inventory (the commits, each uncommitted path and its class, each draft and its class, the bd issues, each unresolved thread with its decision bead and that bead's decision, or "undecided") to `/tmp/<repo name>-pr<pr_number>-resume.md` and list it, then ask with AskUserQuestion "How to proceed? (inventory above and in <that file>)". Options:
-- **Resume all**: Phase 2 for drafts with placeholders and for every code change the open decision beads put back in the Phase 2 queue, committing only leftover paths (unrelated ones stay uncommitted and are named in the report), then `push_and_post.py` for the commits and finalized drafts; close the in-progress bd issues except decision beads, which close only as [Conventions](#conventions) says; discard orphans and superseded drafts after confirming. Start verifiers for replies awaiting a verdict ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)).
+Write the inventory (the commits, each uncommitted path and its class, each draft and its class, the bd issues, each thread to answer with its decision bead and that bead's decision, or "undecided") to `/tmp/<repo name>-pr<pr_number>-resume.md` and list it, then ask with AskUserQuestion "How to proceed? (inventory above and in <that file>)". Options:
+- **Resume all**: Phase 2 for drafts with placeholders and for every code change the open decision beads put back in the Phase 2 queue (for a thread back in Phase 1, only once Phase 1 has kept its decision), committing only leftover paths (unrelated ones stay uncommitted and are named in the report), then `push_and_post.py` for the commits and finalized drafts (a held draft only once Phase 1 has kept its decision and the draft still answers the newer comment); close the in-progress bd issues except decision beads, which close only as [Conventions](#conventions) says; discard orphans and superseded drafts after confirming. Start verifiers for replies awaiting a verdict ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)).
 - **Cherry-pick**: go through each item, asking keep, drop or re-enter.
 - **Discard drafts, keep commits**: delete only the reply files, then start Phase 1 fresh.
 - **Abort**: change nothing.
 
-Never delete a commit without the user's explicit confirmation. Never re-post a reply to a thread that pr-comments' Read with `--thread <id>` shows with `open` false: your account already has the last word there, or it is resolved. If the remote has diverged (force-push, rebase), stop and show the difference.
+Never delete a commit without the user's explicit confirmation. Never re-post a reply to a thread that pr-comments' Read with `--thread <id>` shows with `open` false: your account already has the last word there, or it is resolved. The one exception is a thread with `to_read` set, whose newest comment is someone else's reply after yours: it takes a reply like any other comment. If the remote has diverged (force-push, rebase), stop and show the difference.
 
 ### Step 2: Fetch PR Comments
 
@@ -106,7 +106,15 @@ Then list the threads a bot reviewer settled with a reaction instead of a reply.
 .claude/skills/pr-comments/read.py <pr_number> --settled-by-reaction [--checkout <path>]
 ```
 
-The threads come with resolved threads and bot summaries already removed. Each entry has:
+Then list the resolved threads where someone answered your reply. The actionable output leaves them out because they're resolved, yet a reviewer can resolve a thread and raise a new point in the same reply:
+
+```bash
+.claude/skills/pr-comments/read.py <pr_number> --to-read [--checkout <path>]
+```
+
+Each has `to_read` naming that reply, which is what the thread holds to answer, and goes through triage with the actionable threads.
+
+The actionable threads come with resolved threads and bot summaries already removed. Each entry has:
 - `id`: the root comment ID, which every reply uses. Thread grouping is done for you.
 - `type`: `"pulls/comments"` (inline), `"issues/comments"` (top-level) or `"pulls/reviews"` (a review's own body, often holding several findings with no thread of their own). A reply to either of the last two is a new top-level comment, which pr-comments' Post marks as answering this one; one reply answers every finding in a review body.
 - `author`, `body`, `created_at`, `path`, `line`, `subject_type` (`"line"`, or `"file"` for a comment on a whole file).
@@ -119,13 +127,13 @@ The threads come with resolved threads and bot summaries already removed. Each e
 
 `verifier_prompt.py --all-awaiting` covers findings that already have a reply but no verdict, e.g. from a run that stopped. Start a verifier for each entry now ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)) and mention them in the triage. Use `--all-awaiting` only here: later in the run, a verifier still working hasn't posted yet, so its thread would get a second one.
 
-If there are no comments, say so. With threads settled by a reaction, go on to [Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any) for them alone; otherwise stop once any verifiers started here have reported ([Step 5](#step-5-report-completion)).
+If there are no comments, say so. With threads settled by a reaction or `to_read` threads, go on to [Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any) for them alone; otherwise stop once any verifiers started here have reported ([Step 5](#step-5-report-completion)).
 
 ### Step 2b: Triage — read every comment before deciding on any
 
-CodeRabbit resolves only threads it sees fixed, so a thread where it accepted a decline or a deferral stays open. When a CodeRabbit thread's last reply is CodeRabbit accepting an earlier answer and asking nothing new, it's settled: it gets no Phase 1 decision and no reply, and the report lists it with that reply as the evidence. A closing offer to open a follow-up issue is not something new. A thread from `--settled-by-reaction` is settled the same way, with CodeRabbit's 🚀 on your reply as the evidence: it took the answer without writing one. Set these threads aside before anything else, however many comments there are.
+CodeRabbit resolves only threads it sees fixed, so a thread where it accepted a decline or a deferral stays open. When a CodeRabbit thread's last reply is CodeRabbit accepting an earlier answer and asking nothing new, it's settled: it gets no Phase 1 decision and no reply, and the report lists it with that reply as the evidence. A closing offer to open a follow-up issue is not something new. A thread from `--settled-by-reaction` is settled the same way, with CodeRabbit's 🚀 on your reply as the evidence: it took the answer without writing one. A `to_read` thread whose newest reply accepts your answer and asks nothing new is settled too, with that reply as the evidence. Each of these settles only when no reply after your last one raised something new, not only the newest: an acceptance settles what it accepts, so a thread where an earlier reply, such as another reviewer's, raised a point the acceptance leaves unanswered goes through Phase 1 for that point. Set these threads aside before anything else, however many comments there are.
 
-Settled threads stay open on GitHub. When there are any, write each one, with its URL and the reply or reaction that settled it, to `/tmp/<repo name>-pr<pr_number>-settled.md` and show them, then ask with AskUserQuestion "Resolve the settled threads? (above and in <that file>)". Options: **Resolve all**, **Pick which** (then ask about each in turn), **Leave them open**. Resolve each one chosen with pr-comments' Resolve, passing the comment that settled it as `--last-comment`: your reply for a 🚀 thread (`settled_by_reaction.reply_id`), CodeRabbit's accepting reply otherwise. A thread Resolve refuses because its newest comment changed is no longer settled: read it again and triage it with the other comments. When no other comment is left, say so and go to the report ([Step 5](#step-5-report-completion)).
+Settled threads stay open on GitHub, apart from `to_read` ones, which are already resolved and need no question. When there are any others, write each one, with its URL and the reply or reaction that settled it, to `/tmp/<repo name>-pr<pr_number>-settled.md` and show them, then ask with AskUserQuestion "Resolve the settled threads? (above and in <that file>)". Options: **Resolve all**, **Pick which** (then ask about each in turn), **Leave them open**. Resolve each one chosen with pr-comments' Resolve, passing the comment that settled it as `--last-comment`: your reply for a 🚀 thread (`settled_by_reaction.reply_id`), CodeRabbit's accepting reply otherwise. A thread Resolve refuses because its newest comment changed is no longer settled: read it again and triage it with the other comments. When no other comment is left, say so and go to the report ([Step 5](#step-5-report-completion)).
 
 Comments interact: one fix can settle another comment, make it moot, change what its fix should be, or conflict with it. Read them all, with the code they point at, and work out those relationships, starting from each `ai_review.related`. For a comment with `line_changed: true`, compare the code it was made on (`git show <original_commit_id>:<path>`, around `original_line`) with today's: if a change already addresses it, it's a candidate for "Reply only" with that commit. Treat a disputed finding's objection as part of the comment.
 
@@ -155,6 +163,7 @@ For each comment:
    Then ask with one AskUserQuestion whose `question` is `<finding_id or author> (comment <n>; full text above and in <comment_file>): what should we do?`.
    - Top-level comments and review bodies have no `— <path> line …` part. A review body's findings each name their own file and lines.
    - When `line_changed` is true, write `(changed since; originally line <original_line> at <original_commit_id short>)` instead of the line.
+   - For a thread with replies after your last one (a `to_read` thread, or one Resume Mode sends back through Phase 1 for a newer comment), add each of those replies below the body, under `New since your last reply:`, with its author and full `body_text`: they are what the decision is about.
    - For an AI review finding, write `AI review finding <finding_id> (posted under <author>):`, and list its related findings below the body, with what was decided for each this run. For a disputed one, add the earlier reply and the objection under `The AI review verifier did not accept the earlier reply:`.
 
    Options:
@@ -215,6 +224,8 @@ Phase 2 drains the queue: once at the end of Phase 1, or at each "Flush queue no
 
 An independent AI agent checks each reply to an AI review finding and posts its verdict on the thread, much as CodeRabbit answers replies and resolves its own threads. It posts under the user's account **without their approval**. That's the one exception to posting only what the user approved: they chose it, and each verdict opens with a line naming the model that reached it.
 
+A reply in a resolved thread (a `to_read` one) gets no verifier: `post_verdict.py` refuses a verdict on a resolved thread, so the verifier would post nothing. Leave it out of `--comment-id` below, and list it in the report as answered without a verdict.
+
 Right after replies to AI review findings are posted (reply-only answers, a batch's replies, followers' replies):
 
 ```bash
@@ -234,11 +245,11 @@ A verifier that reports `post_verdict.py` refused because the PR head moved post
 
 First collect every verifier's result. If some are still running, say so and report them as they arrive. Then summarize:
 - comments addressed, with the files changed;
-- comments set aside for the template layer, each with its ID, path, owning template and agreed change;
+- comments set aside for the template layer, each with its ID, path, owning template and agreed change, and for a `to_read` thread the reply ID a caller records (below);
 - replies posted;
-- verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap;
-- comments skipped or left open;
-- settled CodeRabbit threads, each with the reply or reaction that settled it and whether it was resolved;
+- verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap, and the replies in resolved `to_read` threads, which get none ([Step 4b](#step-4b-verify-replies-to-ai-review-findings));
+- comments skipped or left open, with the reply ID of each skipped `to_read` thread, which a caller records as it does a settled one's (below), since no reply of yours clears its flag;
+- settled CodeRabbit threads, each with the reply or reaction that settled it and whether it was resolved, and settled `to_read` threads, each with its reply's ID, which a caller watching for such replies records (backport-copier-change passes it as `--read-reply`);
 - the PR's epic: close it when every child is closed, or list the decision beads still open (such as template-layer comments) and leave it open.
 
 If any reply was disputed, ask whether to go through the disputed threads now, listing each finding and the objection in one line. On yes, re-run [Step 2](#step-2-fetch-pr-comments), since they're back in its output, and continue from Step 2b.

@@ -62,18 +62,24 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
                                     changed_since_last_review counts only the branch's own
                                     commits, not a merge of the default branch;
                                     a flagged reviewer's entry lists its open findings (id, type,
-                                    path, line, url, body_text), read through the pr-comments skill
+                                    path, line, url, body_text), read through the pr-comments skill.
+                                    Whatever the reviews' state, it stops at once with to_read when a
+                                    resolved thread's newest comment is someone else's reply after
+                                    yours (a reviewer can resolve a thread and raise a new point in
+                                    one reply) and its ID is not given as --read-reply
   pause --repo R --pr N --checkout DIR
                                     post each configured AI reviewer's pause command on the PR (through
                                     the pr-comments skill) and wait until the reviewer confirms it in a
                                     comment posted or edited since; a reviewer the PR's description
                                     tells to skip it is reported ignored and not paused
   review-watch --chain F --branch B --checkouts DIR [--settled SHA ...] [--noted-hold SHA ...]
+               [--read-reply ID ...]
                                     ai-review across every chain PR at once (each found by branch B,
                                     its checkout at DIR/<name>): wait while a review is running or
                                     a reviewer's next review is due at a known time, and stop as soon
                                     as any PR needs the agent (outcome needs_action, a long_hold
-                                    included) or every PR is clean, settled, ignored or at a
+                                    or a to_read included, the latter even at a --settled head) or
+                                    every PR is clean, settled, ignored or at a
                                     --settled head (all_quiet), printing each
                                     PR's state: waiting, quiet, held (with until) or needs_action
   status --chain F --branch B       a snapshot of every chain PR, waiting on nothing: its head, CI
@@ -119,6 +125,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -1376,6 +1383,45 @@ def _add_findings(*, result: dict[str, Any], repo: str, pr: str, checkout: Path,
         result["verdict"] = "settled"
 
 
+def _replies_to_read(*, repo: str, pr: str, checkout: Path, read_replies: set[int]) -> list[dict[str, Any]]:
+    """List each resolved thread whose newest comment is someone else's reply after the user's, not yet read.
+
+    A reviewer can resolve a thread and raise a new point in the same reply, and a resolved thread is no finding, so
+    nothing else would show it. A review rate limit doesn't hold such replies back, so they are looked for on every
+    probe, whatever the reviews' state. CodeRabbit's plain acceptances arrive the same way: the agent reads each one
+    and passes its ID back as read (--read-reply), or replies, which clears it.
+    """
+    threads = json.loads(_run(cmd=[str(PR_COMMENTS_READ), pr, "--repo", repo, "--to-read"], cwd=checkout))
+    unread: list[dict[str, Any]] = []
+    for thread in threads:
+        if thread["to_read"]["id"] in read_replies:
+            continue
+        unread.append(
+            {
+                **{key: thread[key] for key in ("id", "path", "line", "url")},
+                "reply": thread["to_read"],
+                "reply_body_text": thread["replies"][-1]["body_text"],
+            }
+        )
+    return unread
+
+
+@dataclass(frozen=True)
+class _Noted:
+    """What the agent has already dealt with, so a wait doesn't stop for it again.
+
+    `holds`: heads whose long_hold the user was told about (--noted-hold). `read_replies`: IDs of to_read replies the
+    agent read that need no answer (--read-reply).
+    """
+
+    holds: set[str]
+    read_replies: set[int]
+
+    @classmethod
+    def from_arguments(cls, a: argparse.Namespace) -> "_Noted":
+        return cls(holds=set(a.noted_hold), read_replies=set(a.read_reply))
+
+
 class _PrReviews:
     """Every configured reviewer's verdict on one PR's head, kept between probes of a wait.
 
@@ -1383,13 +1429,19 @@ class _PrReviews:
     """
 
     def __init__(
-        self, *, repo: str, pr: str, checkout: Path, reviewers: list[ModuleType], noted_holds: set[str]
+        self,
+        *,
+        repo: str,
+        pr: str,
+        checkout: Path,
+        reviewers: list[ModuleType],
+        noted: _Noted,
     ) -> None:
         self.repo = repo
         self.pr = pr
         self.checkout = checkout
         self.reviewers = reviewers
-        self.noted_holds = noted_holds
+        self.noted = noted
         self.verdicts: dict[str, dict[str, Any]] = {}
         self.latest: dict[str, dict[str, list[str]]] = {}
         self.comments: dict[str, list[dict[str, str]]] = {}
@@ -1397,8 +1449,9 @@ class _PrReviews:
         self.head_first_seen_at = 0.0
 
     def probe(self) -> dict[str, Any] | None:
-        # the PR's verdict once every reviewer has one on its current head, else None to keep waiting. Every verdict is
-        # worked out afresh: on the same head, a review asked for again can start, finish or add findings
+        # the PR's verdict once every reviewer has one on its current head, else None to keep waiting; a reply to read
+        # stops the wait sooner. Every verdict is worked out afresh: on the same head, a review asked for again can
+        # start, finish or add findings
         state = _pr_review_state(repo=self.repo, pr=self.pr, reviewers=self.reviewers)
         if state["head"] != self.head:
             self.head = state["head"]
@@ -1413,12 +1466,17 @@ class _PrReviews:
             )
             if result is not None:
                 self.verdicts[reviewer.NAME] = result
+        to_read = _replies_to_read(
+            repo=self.repo, pr=self.pr, checkout=self.checkout, read_replies=self.noted.read_replies
+        )
+        if to_read:
+            return {"verdict": "to_read", "head": self.head, "reviewers": self.verdicts, "to_read": to_read}
         holds = self._long_holds()
         if holds:
             return {"verdict": "long_hold", "head": self.head, "reviewers": self.verdicts, "holds": holds}
         if len(self.verdicts) < len(self.reviewers):
             return None
-        if self.head in self.noted_holds:
+        if self.head in self.noted.holds:
             # the user already knows about this head's hold, so wait it out rather than stopping on the unreviewed
             # verdict it leaves; a finding makes _held_until None and still stops the wait
             until = _held_until(reviews=self, verdicts=self.verdicts)
@@ -1436,7 +1494,7 @@ class _PrReviews:
         front of one.
         """
         holds: dict[str, dict[str, Any]] = {}
-        if self.head in self.noted_holds:
+        if self.head in self.noted.holds:
             return holds
         for result in self.verdicts.values():
             if result["verdict"] in _NEEDS_AGENT_VERDICTS:
@@ -1464,7 +1522,11 @@ def cmd_ai_review(a: argparse.Namespace) -> dict[str, Any]:
     if not reviewers:
         return {"verdict": "none_configured", "reviewers": {}}
     reviews = _PrReviews(
-        repo=a.repo, pr=a.pr, checkout=Path(a.checkout), reviewers=reviewers, noted_holds=set(a.noted_hold)
+        repo=a.repo,
+        pr=a.pr,
+        checkout=Path(a.checkout),
+        reviewers=reviewers,
+        noted=_Noted.from_arguments(a),
     )
     try:
         return _wait(timeout=a.timeout, interval=60, what=f"every AI reviewer on PR {a.pr}", probe=reviews.probe)
@@ -1565,6 +1627,8 @@ def _chain_prs(*, chain: dict[str, Any], branch: str) -> list[tuple[str, str | N
 _QUIET_VERDICTS = frozenset({"clean", "settled", "ignored"})
 _UNREVIEWED_VERDICTS = frozenset({"head_not_reviewed", "skipped"})
 _NEEDS_AGENT_VERDICTS = frozenset({"flagged", "unrecognized"})
+# reached before every reviewer has a verdict on the head, so there is nothing to hold them behind
+_STOP_AT_ONCE_VERDICTS = frozenset({"long_hold", "to_read"})
 LONG_HOLD = datetime.timedelta(minutes=10)
 
 
@@ -1574,24 +1638,34 @@ def _watched_pr(*, reviews: _PrReviews, result: dict[str, Any] | None, settled: 
     `waiting`: a reviewer is still reviewing the head, or hasn't started yet. `quiet`: clean, settled, or a head the
     agent already settled (--settled). `held`: every reviewer that isn't quiet left the head unreviewed, and each one's
     own note says when its next review is available; `until` is the soonest. `needs_action`: anything else, such as a
-    finding, a review nobody can read, or an unreviewed head with no time for its next review (including one whose
-    time has come), so a finding is never held behind another reviewer's countdown.
+    finding, a review nobody can read, a reply to read, or an unreviewed head with no time for its next review
+    (including one whose time has come), so a finding is never held behind another reviewer's countdown.
     """
     entry: dict[str, Any] = {"pr": reviews.pr, "head": reviews.head}
-    # a settled or waived head is quiet whatever its reviewers are doing, even one that never starts a review
+    # a settled or waived head is quiet whatever its reviewers are doing, even one that never starts a review; a reply
+    # in a thread is no review of the head, though, so settling or waiving the head doesn't cover one
     if reviews.head in settled:
-        return {**entry, "state": "quiet", "result": result}
+        if not _has_reply_to_read(result):
+            return {**entry, "state": "quiet", "result": result}
     if result is None:
         return {**entry, "state": "waiting"}
     entry["result"] = result
     if result["verdict"] in _QUIET_VERDICTS:
         return {**entry, "state": "quiet"}
-    if result["verdict"] == "long_hold":
+    if result["verdict"] in _STOP_AT_ONCE_VERDICTS:
         return {**entry, "state": "needs_action"}
     until = _held_until(reviews=reviews, verdicts=result["reviewers"])
     if until is None:
         return {**entry, "state": "needs_action"}
     return {**entry, "state": "held", "until": until.isoformat()}
+
+
+def _has_reply_to_read(result: dict[str, Any] | None) -> bool:
+    if result is None:
+        return False
+    if result["verdict"] != "to_read":
+        return False
+    return True
 
 
 def _held_until(*, reviews: _PrReviews, verdicts: dict[str, dict[str, Any]]) -> datetime.datetime | None:
@@ -1628,7 +1702,13 @@ def _chain_reviews(*, a: argparse.Namespace) -> tuple[list[_PrReviews], list[str
         reviewers = enabled_reviewers(checkout=checkout, names=a.reviewer)
         if reviewers:
             watched.append(
-                _PrReviews(repo=repo, pr=pr, checkout=checkout, reviewers=reviewers, noted_holds=set(a.noted_hold))
+                _PrReviews(
+                    repo=repo,
+                    pr=pr,
+                    checkout=checkout,
+                    reviewers=reviewers,
+                    noted=_Noted.from_arguments(a),
+                )
             )
     return watched, no_pr
 
@@ -2222,6 +2302,7 @@ def _add_github_verbs(add: AddVerb) -> None:
         if name == "ai-review":
             _add_reviewer_arguments(sp, checkout_required=False)
             sp.add_argument("--noted-hold", action="append", default=[], metavar="SHA", help=_NOTED_HOLD_HELP)
+            sp.add_argument("--read-reply", action="append", default=[], type=int, metavar="ID", help=_READ_REPLY_HELP)
         if name == "pause":
             _add_reviewer_arguments(sp, checkout_required=True)
 
@@ -2239,6 +2320,7 @@ def _add_reviewer_arguments(sp: argparse.ArgumentParser, *, checkout_required: b
 
 
 _NOTED_HOLD_HELP = "a head whose long_hold the user has already been told about; its hold is then waited out"
+_READ_REPLY_HELP = "the ID of a to_read reply already read and needing no answer, so it no longer stops the wait"
 
 
 def _add_chain_review_verbs(add: AddVerb) -> None:
@@ -2250,6 +2332,7 @@ def _add_chain_review_verbs(add: AddVerb) -> None:
         "--settled", action="append", default=[], metavar="SHA", help="a head the agent already settled or waived"
     )
     rw.add_argument("--noted-hold", action="append", default=[], metavar="SHA", help=_NOTED_HOLD_HELP)
+    rw.add_argument("--read-reply", action="append", default=[], type=int, metavar="ID", help=_READ_REPLY_HELP)
     rw.add_argument(
         "--reviewer", action="append", default=[], help="only these reviewers (default: every configured one)"
     )
