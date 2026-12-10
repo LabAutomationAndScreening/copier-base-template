@@ -1,6 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
+# pragma: exclude file # no tests run this script yet; take this line out once they do
 """Wait for CI on a GitHub PR, or with no PR on a pushed commit, then print exactly one result line.
 
 Meant to run as a background command, so the caller gets one notification when CI settles instead of polling it.
