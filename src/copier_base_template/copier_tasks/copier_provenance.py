@@ -138,10 +138,10 @@ def _strip_existing_header(content: str, comment_format: CommentFormat) -> str:
         pattern = r"/\*\n \* ={14} WARNING[^\n]*\n(?: \*.*\n)*? \*/\n"
     elif t == "jinja":
         pattern = r"\{#\n ={14} WARNING[^\n]*\n(?:.*\n)*?#\}\n"
-    elif t == "markdown":
-        pattern = r"<!--\n={14} WARNING[^\n]*\n(?:.*\n)*?-->\n"
     else:
-        return content
+        # only called for a comment type _build_specific_header gave a header for, and markdown is the last of those
+        assert t == "markdown", f"no header to strip for comment type {t!r}"
+        pattern = r"<!--\n={14} WARNING[^\n]*\n(?:.*\n)*?-->\n"
     if loc == "bottom":
         result = re.sub(r"\n" + pattern, "", content, count=1)
         if result == content:
@@ -315,10 +315,8 @@ def _read_ancestor_manifest(src_template_dir: Path) -> tuple[dict[str, set[str]]
             path_set.add(stripped)
             # Apply get_base_filename to each part so .jinja/.jinja-base suffixes
             # and Jinja conditional names resolve to the final destination filename.
-            parts = Path(stripped).parts
-            if len(parts) > 0:
-                resolved = str(Path(*[get_base_filename(p) for p in parts]))
-                path_set.add(resolved)
+            resolved = str(Path(*[get_base_filename(p) for p in Path(stripped).parts]))
+            path_set.add(resolved)
         ancestor_managed_by_src[t["src"]] = path_set
         ancestor_parent = t.get("parent_src")
         if ancestor_parent is not None:
