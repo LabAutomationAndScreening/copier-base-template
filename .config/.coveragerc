@@ -10,6 +10,18 @@ omit =
     */firmware/boot.py
 
 [report]
+# exclude_lines and partial_branches replace coverage's defaults, which honor a pragma without a reason, so a pragma
+# counts only as `# pragma: no cover # <reason>`, `# pragma: no branch # <reason>` or `# pragma: exclude file # <reason>`
+# (the coverage-pragma-needs-reason hook flags any other form). A pattern is written starting `\#` because a line here
+# that starts with `#` is read as a comment.
+exclude_lines =
+    \# pragma: no cover # \S(?=[^\n]*\w)
+    # excludes the whole file, for code no test here runs; take it out once the file has tests
+    \A(?s:.*\# pragma: exclude file # \S(?=[^\n]*\w).*)\Z
+    # coverage's own default for a stub body of `...`, restated since this list replaces the defaults
+    ^\s*(((async )?def .*?)?\)(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)
+partial_branches =
+    \# pragma: no branch # \S(?=[^\n]*\w)
 # Regexes for lines to exclude from consideration
 exclude_also =
     # Don't complain if tests don't hit defensive assertion code:
@@ -17,7 +29,7 @@ exclude_also =
     raise AssertionError
 
     # Don't complain about code specifically to help with pyrefly import resolution
-    if TYPE_CHECKING:
+    if (typing\.)?TYPE_CHECKING:
 
     # Don't complain if non-runnable code isn't run:
     if __name__ == .__main__.:
