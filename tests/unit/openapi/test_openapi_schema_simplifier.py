@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import random
@@ -96,32 +97,32 @@ def _generate_python_models(*, openapi_doc: dict[str, JsonValue], work_dir: Path
 class TestCollapseSafety:
     def test_Given_a_union_with_no_null_member__When_collapsed__Then_anyof_left_untouched(self):
         field: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+        original = copy.deepcopy(field)
         document: dict[str, JsonValue] = {"value": field}
 
         openapi_schema_simplifier.collapse_nullable_anyof(document)
 
-        assert "anyOf" in field
-        assert "type" not in field
+        assert field == original
 
     def test_Given_a_nullable_union_whose_member_is_a_ref__When_collapsed__Then_anyof_left_untouched(self):
         field: dict[str, JsonValue] = {"anyOf": [{"$ref": f"#/components/schemas/{THING_SCHEMA}"}, {"type": "null"}]}
+        original = copy.deepcopy(field)
         document: dict[str, JsonValue] = {"value": field}
 
         openapi_schema_simplifier.collapse_nullable_anyof(document)
 
-        assert "anyOf" in field
-        assert "type" not in field
+        assert field == original
 
     def test_Given_typed_member_has_a_branch_constraint__When_collapsed__Then_anyof_left_untouched(self):
         field: dict[str, JsonValue] = {
             "anyOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "integer"}, {"type": "null"}]
         }
+        original = copy.deepcopy(field)
         document: dict[str, JsonValue] = {"value": field}
 
         openapi_schema_simplifier.collapse_nullable_anyof(document)
 
-        assert "anyOf" in field
-        assert "type" not in field
+        assert field == original
 
     def test_Given_branches_agree_on_a_shared_key__When_collapsed__Then_the_key_is_kept_on_the_collapsed_schema(self):
         description = _random_identifier()
@@ -146,12 +147,12 @@ class TestCollapseSafety:
                 {"type": "null"},
             ]
         }
+        original = copy.deepcopy(field)
         document: dict[str, JsonValue] = {"value": field}
 
         openapi_schema_simplifier.collapse_nullable_anyof(document)
 
-        assert "anyOf" in field
-        assert "type" not in field
+        assert field == original
 
 
 class TestKiotaGeneration:
