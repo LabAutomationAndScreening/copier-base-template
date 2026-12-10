@@ -320,6 +320,15 @@ repos:
         language: pygrep
         args: [--multiline]
         types: [python]
+      - id: coverage-pragma-needs-reason
+        name: "write a coverage pragma with its reason as a separate comment, exactly as `# pragma: no cover # <reason>`, `# pragma: no branch # <reason>` or `# pragma: exclude file # <reason>`"
+        # .config/.coveragerc honors these pragmas only in that exact form, so one without a reason, or spelled any of the
+        # other ways coverage's own defaults accept (no colon, upper case, `nocover`), excludes nothing and shows up only as
+        # missed lines. This names the line instead. The reason must contain a word character, as for `# lint-ignore:`.
+        entry: '(?!# pragma: (?:no cover|no branch|exclude file) # \S(?=[^\n]*\w))(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
+        language: pygrep
+        types: [python]
+        exclude: ^tests/unit/(hooks/test_coverage_pragma_needs_reason|test_coverage_config)\.py$ # their cases are malformed pragmas on purpose
 
   - repo: local
     hooks:
