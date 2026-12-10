@@ -8,14 +8,14 @@ from .helpers import pre_commit_hook
 _HOOK_ID = "coverage-pragma-needs-reason"
 
 
-def _hook_pattern() -> re.Pattern[str]:
+def _hook_flags(line: str) -> bool:
     hook = pre_commit_hook(hook_id=_HOOK_ID)
     assert hook["language"] == "pygrep"
-    # pygrep compiles the entry of a hook given no args just like this, and searches each line with it
+    # pygrep compiles the entry of a hook given no args just like this, as bytes, and searches each line with it
     assert "args" not in hook
     entry = hook["entry"]
     assert isinstance(entry, str)
-    return re.compile(entry)
+    return re.compile(entry.encode()).search(line.encode()) is not None
 
 
 class TestCoveragePragmaNeedsReasonHookFiles:
@@ -50,7 +50,7 @@ class TestCoveragePragmaNeedsReasonHook:
     def test_When_a_pragma_is_followed_by_its_reason__Then_the_hook_passes_the_line(self, pragma: str):
         line = f"{self.code}  {pragma} # {self.reason}"
 
-        flagged = _hook_pattern().search(line) is not None
+        flagged = _hook_flags(line)
 
         assert not flagged
 
@@ -73,6 +73,22 @@ class TestCoveragePragmaNeedsReasonHook:
     def test_When_a_line_carries_a_malformed_pragma__Then_the_hook_flags_it(self, pragma: str):
         line = f"{self.code}  {pragma.format(reason=self.reason, word=self.word)}"
 
-        flagged = _hook_pattern().search(line) is not None
+        flagged = _hook_flags(line)
 
         assert flagged
+
+    @pytest.mark.parametrize(
+        ("reason", "expected_flagged"),
+        [
+            pytest.param("到達 不能", True, id="non-ascii-words-are-no-words"),
+            pytest.param("naïve", False, id="a-non-ascii-letter-splits-a-word"),
+        ],
+    )
+    def test_When_a_reason_holds_non_ascii_letters__Then_only_ascii_letters_count_as_word_characters(
+        self, reason: str, expected_flagged: bool
+    ):
+        line = f"{self.code}  # pragma: no cover # {reason}"
+
+        flagged = _hook_flags(line)
+
+        assert flagged is expected_flagged

@@ -86,6 +86,16 @@ class TestCoverageConfigExclusions:
         assert _FUNCTION_BODY_LINE in excluded
         assert _FUNCTION_BODY_LINE not in missing
 
+    def test_When_a_reasons_non_ascii_letter_splits_it_into_ascii_words__Then_its_line_is_excluded_as_the_hook_accepts_it(
+        self,
+    ):
+        self._write_function_whose_body_carries("# pragma: no cover # naïve")
+
+        missing, excluded = _missing_and_excluded_lines(self.module)
+
+        assert _FUNCTION_BODY_LINE in excluded
+        assert _FUNCTION_BODY_LINE not in missing
+
     @pytest.mark.parametrize(
         "pragma",
         [
@@ -93,6 +103,7 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: no cover # ", id="no-cover-with-an-empty-reason"),
             pytest.param("# pragma: no cover # ...", id="no-cover-with-a-reason-of-no-words"),
             pytest.param("# pragma: no cover # {word}", id="no-cover-with-a-one-word-reason"),
+            pytest.param("# pragma: no cover # 到達 不能", id="no-cover-whose-reason-has-no-ascii-word"),
         ],
     )
     def test_When_a_no_cover_pragma_is_malformed__Then_its_line_is_not_excluded(self, pragma: str):
@@ -119,6 +130,7 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: exclude file # ", id="exclude-file-with-an-empty-reason"),
             pytest.param("# pragma: exclude file # ...", id="exclude-file-with-a-reason-of-no-words"),
             pytest.param("# pragma: exclude file # {word}", id="exclude-file-with-a-one-word-reason"),
+            pytest.param("# pragma: exclude file # 到達 不能", id="exclude-file-whose-reason-has-no-ascii-word"),
         ],
     )
     def test_When_a_files_exclude_file_pragma_is_malformed__Then_its_lines_are_still_missing(self, pragma: str):
@@ -144,6 +156,7 @@ class TestCoverageConfigExclusions:
             pytest.param("# pragma: no branch # ", id="no-branch-with-an-empty-reason"),
             pytest.param("# pragma: no branch # ...", id="no-branch-with-a-reason-of-no-words"),
             pytest.param("# pragma: no branch # {word}", id="no-branch-with-a-one-word-reason"),
+            pytest.param("# pragma: no branch # 到達 不能", id="no-branch-whose-reason-has-no-ascii-word"),
         ],
     )
     def test_When_a_branch_never_taken_carries_a_malformed_no_branch_pragma__Then_the_branch_is_still_missing(

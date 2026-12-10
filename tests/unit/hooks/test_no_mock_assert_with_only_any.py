@@ -11,14 +11,14 @@ _SUPPRESSION = "# lint-ignore: no-mock-assert-with-only-any #"
 _ASSERT_METHOD = "assert_called_once_with"
 
 
-def _hook_pattern() -> re.Pattern[str]:
+def _hook_flags(source: str) -> bool:
     hook = pre_commit_hook(hook_id=_HOOK_ID)
     assert hook["language"] == "pygrep"
-    # pygrep compiles a --multiline hook's entry with these flags and searches the whole file with it
+    # pygrep compiles a --multiline hook's entry as bytes with these flags and searches the whole file with it
     assert hook["args"] == ["--multiline"]
     entry = hook["entry"]
     assert isinstance(entry, str)
-    return re.compile(entry, re.MULTILINE | re.DOTALL)
+    return re.compile(entry.encode(), re.MULTILINE | re.DOTALL).search(source.encode()) is not None
 
 
 class TestNoMockAssertWithOnlyAnyHook:
@@ -31,20 +31,20 @@ class TestNoMockAssertWithOnlyAnyHook:
     def test_When_a_call_asserts_only_ANY_without_a_suppression__Then_the_hook_flags_it(self):
         source = f"    {self.call}\n"
 
-        flagged = _hook_pattern().search(source) is not None
+        flagged = _hook_flags(source)
 
         assert flagged
 
     def test_When_the_suppression_gives_a_reason__Then_the_hook_passes_the_call(self):
         source = f"    {self.call}  {_SUPPRESSION} {self.reason}\n"
 
-        flagged = _hook_pattern().search(source) is not None
+        flagged = _hook_flags(source)
 
         assert not flagged
 
     def test_When_the_suppressions_reason_is_one_word__Then_the_hook_flags_the_call(self):
         source = f"    {self.call}  {_SUPPRESSION} {self.word}\n"
 
-        flagged = _hook_pattern().search(source) is not None
+        flagged = _hook_flags(source)
 
         assert flagged
