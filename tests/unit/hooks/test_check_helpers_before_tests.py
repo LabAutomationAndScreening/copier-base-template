@@ -1,14 +1,22 @@
+import random
 import re
 import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 import yaml
 
 from .helpers import PROJECT_ROOT
 
 _HOOK_SCRIPT = PROJECT_ROOT / ".config" / "hooks" / "check_helpers_before_tests.py"
+_FIXTURE_DECORATORS = {
+    "attribute-of-pytest": "@pytest.fixture",
+    "called-with-arguments": "@pytest.fixture(autouse=True)",
+    "imported-by-name": "@fixture",
+    "another-plugin-s-fixture": "@pytest_asyncio.fixture",
+}
 
 
 def _random_identifier() -> str:
@@ -319,6 +327,82 @@ def test_When_a_type_alias_follows_a_test_case__Then_the_hook_fails_naming_the_a
 
     assert result.returncode != 0
     assert f"{test_file}:{alias_line}: {alias}" in result.stderr
+
+
+@pytest.mark.parametrize("decorator", list(_FIXTURE_DECORATORS.values()), ids=list(_FIXTURE_DECORATORS.keys()))
+def test_When_a_fixture_named_like_a_test_case_precedes_a_helper_and_the_first_test_case__Then_the_hook_passes(
+    tmp_path: Path, decorator: str
+):
+    test_file = _write_test_file(
+        directory=tmp_path,
+        source=f"""{decorator}
+def test_{_random_identifier()}():
+    pass
+
+
+def _{_random_identifier()}():
+    pass
+
+
+def test_{_random_identifier()}():
+    pass
+""",
+    )
+
+    result = _run_hook(paths=[test_file])
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_When_a_fixture_named_like_a_test_case_follows_a_test_case__Then_the_hook_fails_naming_the_fixture_s_location(
+    tmp_path: Path,
+):
+    fixture = f"test_{_random_identifier()}"
+    source = f"""def test_{_random_identifier()}():
+    pass
+
+
+{random.choice(list(_FIXTURE_DECORATORS.values()))}
+def {fixture}():
+    pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    fixture_line = _line_number(source=source, line=f"def {fixture}():")
+
+    assert result.returncode != 0
+    assert f"{test_file}:{fixture_line}: {fixture}" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "decorator",
+    [
+        pytest.param(f"@pytest.mark.{_random_identifier()}", id="attribute-not-named-fixture"),
+        pytest.param(f"@{_random_identifier()}", id="bare-name-not-fixture"),
+    ],
+)
+def test_When_a_helper_follows_a_test_case_with_a_decorator_other_than_a_fixture_s__Then_the_hook_fails_naming_the_helper_s_location(
+    tmp_path: Path, decorator: str
+):
+    helper = f"_{_random_identifier()}"
+    source = f"""{decorator}
+def test_{_random_identifier()}():
+    pass
+
+
+def {helper}():
+    pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    helper_line = _line_number(source=source, line=f"def {helper}():")
+
+    assert result.returncode != 0
+    assert f"{test_file}:{helper_line}: {helper}" in result.stderr
 
 
 def test_When_an_annotated_assignment_follows_a_test_case__Then_the_hook_fails_naming_the_assignment_s_location(

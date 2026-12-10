@@ -17,8 +17,26 @@ _HOW_TO_FIX = (
 )
 
 
+def _is_fixture(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    for decorator in function.decorator_list:
+        decorating_function = decorator
+        if isinstance(decorator, ast.Call):
+            decorating_function = decorator.func
+        if isinstance(decorating_function, ast.Name):
+            if decorating_function.id == "fixture":
+                return True
+            continue
+        if isinstance(decorating_function, ast.Attribute):
+            if decorating_function.attr == "fixture":
+                return True
+    return False
+
+
 def _test_case_name(member: ast.stmt) -> str | None:
     if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # pytest never collects a fixture as a test, whatever its name, so one named test_* is a helper
+        if _is_fixture(member):
+            return None
         if member.name.startswith("test"):
             return member.name
         return None
