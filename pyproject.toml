@@ -54,7 +54,14 @@ source_paths = [ "src/" ]
 pytest_add_cli_args_test_selection = [ "tests/unit/" ]
 pytest_add_cli_args = [ "--no-cov" ]
 also_copy = [
-    ".pre-commit-config.yaml"
+    ".pre-commit-config.yaml",
+    # tests read these from the repo root (the coverage config, the hook scripts, and the copier configs and pytest.ini
+    # whose remove_matching_lines.py wiring they check); folders are listed whole since mutmut copies a nested file
+    # without creating its folder
+    ".config/",
+    "template/",
+    "copier.yaml",
+    "pytest.ini",
 ]
 mutate_only_covered_lines = true
 do_not_mutate = [   "*/generated/*" , # do not mutate generated code, this is created by external tooling that has undergone its own testing
