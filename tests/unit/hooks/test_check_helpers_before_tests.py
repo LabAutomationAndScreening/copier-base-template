@@ -23,6 +23,10 @@ def _random_identifier() -> str:
     return f"x{uuid4().hex[:12]}"
 
 
+def _random_reason() -> str:
+    return f"{_random_identifier()} {_random_identifier()}"
+
+
 def _write_test_file(*, directory: Path, source: str) -> Path:
     test_file = directory / f"test_{_random_identifier()}.py"
     _ = test_file.write_text(source, encoding="utf-8")
@@ -235,7 +239,7 @@ def test_When_a_helper_following_a_test_case_carries_a_suppression_with_a_reason
     pass
 
 
-def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_identifier()}
+def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_reason()}
     pass
 """,
     )
@@ -272,6 +276,28 @@ def test_When_a_helper_following_a_test_case_carries_a_suppression_whose_reason_
 ):
     helper = f"_{_random_identifier()}"
     helper_definition = f"def {helper}():  # lint-ignore: helpers-before-tests # -"
+    source = f"""def test_{_random_identifier()}():
+    pass
+
+
+{helper_definition}
+    pass
+"""
+    test_file = _write_test_file(directory=tmp_path, source=source)
+
+    result = _run_hook(paths=[test_file])
+
+    helper_line = _line_number(source=source, line=helper_definition)
+
+    assert result.returncode != 0
+    assert f"{test_file}:{helper_line}: {helper}" in result.stderr
+
+
+def test_When_a_helper_following_a_test_case_carries_a_suppression_whose_reason_is_one_word__Then_the_hook_fails_naming_the_helper_s_location(
+    tmp_path: Path,
+):
+    helper = f"_{_random_identifier()}"
+    helper_definition = f"def {helper}():  # lint-ignore: helpers-before-tests # {_random_identifier()}"
     source = f"""def test_{_random_identifier()}():
     pass
 
@@ -511,7 +537,7 @@ def test_{_random_identifier()}():
 
 
 @pytest.fixture
-def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_identifier()}
+def _{_random_identifier()}():  # lint-ignore: helpers-before-tests # {_random_reason()}
     pass
 """,
     )
