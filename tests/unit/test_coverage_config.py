@@ -85,10 +85,15 @@ class TestCoverageConfigExclusions:
         assert _FUNCTION_BODY_LINE in excluded
         assert _FUNCTION_BODY_LINE not in missing
 
-    def test_When_a_reasons_non_ascii_letter_splits_it_into_ascii_words__Then_its_line_is_excluded_as_the_hook_accepts_it(
-        self,
-    ):
-        self._write_function_whose_body_carries("# pragma: no cover # naïve")
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            pytest.param("naïve", id="a-non-ascii-letter-splits-it-into-two-ascii-words"),
+            pytest.param("\u3000ab cd", id="led-by-a-non-ascii-space"),
+        ],
+    )
+    def test_When_a_reason_the_hook_accepts_holds_non_ascii_characters__Then_its_line_is_excluded(self, reason: str):
+        self._write_function_whose_body_carries(f"# pragma: no cover # {reason}")
 
         missing, excluded = _missing_and_excluded_lines(self.module)
 
