@@ -27,3 +27,12 @@ class TestRemoveMatchingLinesViaSubprocess:
 
         assert result.returncode == 0, result.stderr
         assert self.target_file.read_text(encoding="utf-8") == "".join(f"{line}\n" for line in kept)
+
+    def test_Given_the_target_file_does_not_exist__When_run__Then_it_succeeds_naming_the_file_and_creates_nothing(self):
+        result = run_copier_task(
+            _SCRIPT_PATH, "--target-file", str(self.target_file), "--line-regex", self.faker.word()
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert str(self.target_file) in result.stdout
+        assert not self.target_file.exists()

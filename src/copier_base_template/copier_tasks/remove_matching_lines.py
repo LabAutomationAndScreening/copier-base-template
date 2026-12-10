@@ -9,6 +9,9 @@ def main() -> None:
     _ = parser.add_argument("--line-regex", required=True, help="Searched within each line, including its line ending.")
     args = parser.parse_args()
     target_file = Path(args.target_file)
+    if not target_file.exists():
+        print(f"{target_file} not found; nothing to remove.")  # noqa: T201 # copier task output must reach the user
+        return
     line_pattern = re.compile(args.line_regex)
     lines = target_file.read_text(encoding="utf-8").splitlines(keepends=True)
     _ = target_file.write_text("".join(line for line in lines if line_pattern.search(line) is None), encoding="utf-8")
