@@ -30,8 +30,9 @@ def _end_of_repo_block(lines: list[str], *, start: int) -> int:
     return block_end
 
 
-# TODO: consider supporting flow-style hook lists (`hooks: [{id: ...}]`): they have no block-style list item, so such a
-#  repo reads as having no hooks and is dropped whenever another repo's hook is removed
+# TODO: a repo whose hooks are a flow-style list (`hooks: [{id: ...}]`) has no block-style list item, so it reads as
+#  having no hooks and is dropped whenever another repo's hook is removed. Either recognize flow-style lists, or drop
+#  only the repos this removal emptied and leave every other repo unchanged.
 def _has_hook(*, repo_body_lines: list[str]) -> bool:
     for line in repo_body_lines:
         if LIST_ITEM_LINE.match(line.lstrip()) is not None:

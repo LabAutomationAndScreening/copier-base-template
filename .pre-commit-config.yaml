@@ -320,6 +320,13 @@ repos:
         language: pygrep
         args: [--multiline]
         types: [python]
+      - id: helpers-before-tests
+        name: "put a test module's and each test class's helpers (fixtures, functions, constants, other classes) before its first test case, or add `# lint-ignore: helpers-before-tests # <reason>` at the end of the line reported for one"
+        # A reader opening a test file or class finds everything its tests rely on before the tests themselves. A
+        # helper only some tests need may belong with them in a `Test...` class, or in a test file of their own.
+        entry: python3 .config/hooks/check_helpers_before_tests.py
+        language: system
+        files: (^|/)test_[^/]*\.py$
 
   - repo: local
     hooks:
