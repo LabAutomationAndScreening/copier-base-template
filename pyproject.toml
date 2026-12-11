@@ -9,7 +9,7 @@ dependencies = [
     "pytest-cov>=7.1.0",
     "pytest-randomly>=5.1.0",
     "faker>=40.63.0",
-    "pyrefly==1.4.0",
+    "pyrefly==1.5.2",
     "mutmut>=3.9.0",
     "copier==9.19.1",
     "copier-template-extensions==0.3.4",
