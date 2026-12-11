@@ -1,5 +1,6 @@
 [run]
 branch = True
+patch = subprocess
 omit =
     # omit anything supplied by vendors
     */vendor_files/*
@@ -10,6 +11,19 @@ omit =
     */firmware/boot.py
 
 [report]
+# exclude_lines and partial_branches replace coverage's defaults, which honor a pragma without a reason, so a pragma
+# counts only as `# pragma: no cover # <reason>`, `# pragma: no branch # <reason>` or `# pragma: exclude file # <reason>`
+# with a reason of at least two words (the coverage-pragma-needs-reason hook flags any other form). A word is ASCII
+# letters, digits and underscores, `(?a:...)`, as it is to that hook, which pre-commit matches as bytes. A pattern is
+# written starting `\#` because a line here that starts with `#` is read as a comment.
+exclude_lines =
+    \# pragma: no cover # (?a:(?=[^\n]*\w[^\w\n]+\w)\S)
+    # excludes the whole file, for code no test here runs; take it out once the file has tests
+    \A(?s:.*\# pragma: exclude file # (?a:(?=[^\n]*\w[^\w\n]+\w)\S).*)\Z
+    # coverage's own default for a stub body of `...`, restated since this list replaces the defaults
+    ^\s*(((async )?def .*?)?\)(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)
+partial_branches =
+    \# pragma: no branch # (?a:(?=[^\n]*\w[^\w\n]+\w)\S)
 # Regexes for lines to exclude from consideration
 exclude_also =
     # Don't complain if tests don't hit defensive assertion code:
@@ -17,7 +31,7 @@ exclude_also =
     raise AssertionError
 
     # Don't complain about code specifically to help with pyrefly import resolution
-    if TYPE_CHECKING:
+    if (typing\.)?TYPE_CHECKING:
 
     # Don't complain if non-runnable code isn't run:
     if __name__ == .__main__.:

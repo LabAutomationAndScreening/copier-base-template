@@ -8,8 +8,21 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import quote
 
+import yaml
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 HOOK_SCRIPT = PROJECT_ROOT / ".config" / "hooks" / "check_pr_branch_up_to_date.py"
+
+
+def pre_commit_hook(*, hook_id: str) -> dict[str, object]:
+    config = yaml.safe_load((PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    hooks = [hook for repo in config["repos"] for hook in repo["hooks"] if hook["id"] == hook_id]
+    assert len(hooks) == 1
+    hook = hooks[0]
+    assert isinstance(hook, dict)
+    return hook
+
+
 REMOTE_NAME = "origin"
 GITHUB_HOST = "github.com"
 WITHOUT_DOT_GIT = "-without-dot-git"

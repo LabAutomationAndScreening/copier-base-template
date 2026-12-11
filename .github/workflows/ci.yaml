@@ -127,8 +127,7 @@ jobs:
           uv pip list
 
       - name: Run Unit Tests
-        # TODO: figure out what to do about tests of copier task scripts that don't actually get detected by code coverage
-        run: uv run pytest tests/unit --durations=5 --no-cov
+        run: uv run pytest tests/unit --durations=5
 
   lint-matrix:
     needs: [ pre-commit ]
@@ -183,6 +182,17 @@ jobs:
         run: |
           if [ ! -f "./new-template/.prekignore" ]; then
             echo ".prekignore not found in instantiated template location"
+            exit 1
+          fi
+
+      - name: Confirm instantiated template measures src but not the taskfile scripts # copier.yaml's remove_matching_lines.py task strips only the scripts line
+        run: |
+          if grep -q -- '--cov=\.config/taskfiles/scripts' ./new-template/pytest.ini; then
+            echo "pytest.ini in the instantiated template still measures .config/taskfiles/scripts"
+            exit 1
+          fi
+          if ! grep -q -- '--cov=src' ./new-template/pytest.ini; then
+            echo "pytest.ini in the instantiated template no longer measures src"
             exit 1
           fi
 

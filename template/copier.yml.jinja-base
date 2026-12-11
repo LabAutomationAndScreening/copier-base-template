@@ -66,6 +66,10 @@ configure_python_asyncio:
     type: bool
     help: Will python code be using asyncio?
     default: no{% endraw %}{% endif %}{% raw %}
+measure_python_subprocess_coverage:
+    type: bool
+    help: Should coverage also measure the Python processes the tests start (coverage's patch = subprocess)? Only worth it when tests run this repo's own code as a subprocess.
+    default: no
 {% endraw %}
 python_version:
     type: str
@@ -197,6 +201,20 @@ pnpm_minimum_release_age_exclude:
             --hook-id-regex '^\s*-\s+id:\s+(helmlint|helm-unittest)\s*$' \
             --target-file .pre-commit-config.yaml{% endraw %}{% if template_might_want_to_use_helm %}{% raw %}
     when: "{{ not install_helm }}"{% endraw %}{% endif %}{% raw %}
+  # the taskfile scripts are copier-base-template's own; only it tests them, so only it measures their coverage
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_matching_lines.py' \
+            --line-regex '^\s+--cov=\.config/taskfiles/scripts\s*$' \
+            --target-file pytest.ini{% endraw %}{% if template_uses_python %}{% raw %}
+  # patch = subprocess measures every Python process the tests start, which only a repo testing its own code through
+  # subprocesses wants. Runs before any task of a child template that moves .config/.coveragerc (one moves it to backend/);
+  # --missing-file-ok because on a later update a file moved that way, or one a child template excludes, isn't there.
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_tasks/remove_matching_lines.py' \
+            --line-regex '^patch = subprocess\s*$' \
+            --target-file .config/.coveragerc \
+            --missing-file-ok
+    when: "{{ not measure_python_subprocess_coverage }}"{% endraw %}{% endif %}{% raw %}
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`

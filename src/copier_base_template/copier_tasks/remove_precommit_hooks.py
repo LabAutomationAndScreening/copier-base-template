@@ -10,8 +10,6 @@ LIST_ITEM_LINE = re.compile(r"^-\s")
 
 
 def _is_matching_hook_block(block_lines: list[str], hook_id_pattern: re.Pattern[str]) -> bool:
-    if len(block_lines) == 0:
-        return False
     return hook_id_pattern.search(block_lines[0]) is not None
 
 

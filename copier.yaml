@@ -100,6 +100,11 @@ _tasks:
             --hook-id-regex '^\s*-\s+id:\s+merge-claude-settings\s*$' \
             --target-file .pre-commit-config.yaml
     when: "{{ not install_claude_cli }}"
+  # the taskfile scripts are copier-base-template's own; only it tests them, so only it measures their coverage
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/remove_matching_lines.py' \
+            --line-regex '^\s+--cov=\.config/taskfiles/scripts\s*$' \
+            --target-file pytest.ini
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`
