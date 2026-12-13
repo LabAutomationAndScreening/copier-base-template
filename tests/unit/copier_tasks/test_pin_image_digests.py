@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from faker import Faker
+from pytest_mock import MockerFixture
 
 from copier_base_template.copier_tasks import pin_image_digests
 from copier_base_template.copier_tasks.pin_image_digests import ImageNotFoundError
@@ -78,7 +79,7 @@ def _random_digest() -> str:
     return f"sha256:{secrets.token_hex(32)}"
 
 
-def _registry_lookup_answering_from(monkeypatch: pytest.MonkeyPatch) -> dict[tuple[str, str], str]:
+def _registry_lookup_answering_from(mocker: MockerFixture) -> dict[tuple[str, str], str]:
     """Replace the registry lookup with one that answers from the returned dict, keyed by (image, tag).
 
     Asking for an image the dict doesn't hold fails the test, so a test proves which images it looked up.
@@ -88,7 +89,7 @@ def _registry_lookup_answering_from(monkeypatch: pytest.MonkeyPatch) -> dict[tup
     def digest_for(*, image: str, tag: str) -> str:
         return digests_by_reference[(image, tag)]
 
-    monkeypatch.setattr(pin_image_digests, resolve_index_digest.__name__, digest_for)
+    _ = mocker.patch.object(pin_image_digests, resolve_index_digest.__name__, autospec=True, side_effect=digest_for)
     return digests_by_reference
 
 
@@ -136,7 +137,7 @@ class TestResolveIndexDigest:
             )
 
     def test_Given_the_registry_answers_the_manifest_request_with_another_error_status__When_resolving__Then_that_error_propagates(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, mocker: MockerFixture
     ):
         error_status = _random_error_status_meaning_neither_a_missing_image_nor_a_missing_tag()
 
@@ -145,7 +146,9 @@ class TestResolveIndexDigest:
                 return io.BytesIO(json.dumps({"token": "any-token"}).encode())
             raise urllib.error.HTTPError(request.full_url, error_status, error_status.phrase, Message(), None)
 
-        monkeypatch.setattr(urllib.request, urllib.request.urlopen.__name__, token_then_error)
+        _ = mocker.patch.object(
+            urllib.request, urllib.request.urlopen.__name__, autospec=True, side_effect=token_then_error
+        )
 
         with pytest.raises(urllib.error.HTTPError, match=rf"HTTP Error {error_status.value}:"):
             _ = resolve_index_digest(
@@ -170,10 +173,10 @@ class TestPinImagesInDockerfile:
     """
 
     @pytest.fixture(autouse=True)
-    def _setup(self, faker: Faker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def _setup(self, faker: Faker, tmp_path: Path, mocker: MockerFixture):
         self.faker = faker
         self.dockerfile = tmp_path / "Dockerfile"
-        self.digests_by_reference = _registry_lookup_answering_from(monkeypatch)
+        self.digests_by_reference = _registry_lookup_answering_from(mocker)
 
     def _published_image_tag(self) -> tuple[str, str, str]:
         image = self.faker.word()
@@ -230,10 +233,10 @@ class TestMain:
     """
 
     @pytest.fixture(autouse=True)
-    def _setup(self, faker: Faker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def _setup(self, faker: Faker, tmp_path: Path, mocker: MockerFixture):
         self.faker = faker
         self.tmp_path = tmp_path
-        self.digests_by_reference = _registry_lookup_answering_from(monkeypatch)
+        self.digests_by_reference = _registry_lookup_answering_from(mocker)
 
     def test_When_pinning_a_dockerfile__Then_its_from_lines_are_pinned(self):
         image = self.faker.word()
