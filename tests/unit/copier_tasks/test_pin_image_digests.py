@@ -26,6 +26,7 @@ _ARBITRARY_GHCR_IMAGE_TAG = "0.13.10"
 _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
 _TAG_NO_REGISTRY_PUBLISHES = "no-such-tag-published"
 _DOCKER_HUB_OFFICIAL_IMAGE_THAT_DOES_NOT_EXIST = "no-such-image-published"
+_GHCR_IMAGE_THAT_DOES_NOT_EXIST = "ghcr.io/no-such-org-published/no-such-image-published"
 
 
 def _without_registry_tokens_or_cookies(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
@@ -50,12 +51,13 @@ def _as_recorded(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore
     return drop_unneeded_response_headers(_without_registry_tokens_or_cookies(response))
 
 
-def _random_error_status_other_than_not_found_or_unauthorized() -> HTTPStatus:
+def _random_error_status_meaning_neither_a_missing_image_nor_a_missing_tag() -> HTTPStatus:
     return random.choice(
         [
             status
             for status in HTTPStatus
-            if status.value >= HTTPStatus.BAD_REQUEST and status not in (HTTPStatus.NOT_FOUND, HTTPStatus.UNAUTHORIZED)
+            if status.value >= HTTPStatus.BAD_REQUEST
+            and status not in (HTTPStatus.NOT_FOUND, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
         ]
     )
 
@@ -106,7 +108,7 @@ class TestResolveIndexDigest:
     def test_Given_the_registry_answers_the_manifest_request_with_another_error_status__When_resolving__Then_that_error_propagates(
         self, monkeypatch: pytest.MonkeyPatch
     ):
-        error_status = _random_error_status_other_than_not_found_or_unauthorized()
+        error_status = _random_error_status_meaning_neither_a_missing_image_nor_a_missing_tag()
 
         def token_then_error(request: str | urllib.request.Request) -> io.BytesIO:
             if isinstance(request, str):
@@ -119,3 +121,7 @@ class TestResolveIndexDigest:
             _ = resolve_index_digest(
                 image=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE, tag=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG
             )
+
+    def test_When_resolving_a_ghcr_image_that_does_not_exist__Then_an_error_names_the_image(self):
+        with pytest.raises(ImageNotFoundError, match=_GHCR_IMAGE_THAT_DOES_NOT_EXIST):
+            _ = resolve_index_digest(image=_GHCR_IMAGE_THAT_DOES_NOT_EXIST, tag=_ARBITRARY_GHCR_IMAGE_TAG)
