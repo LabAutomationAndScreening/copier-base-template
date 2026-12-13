@@ -20,7 +20,10 @@ _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG = "sha256:a3ea1357342c1a4bf9a0c53a3deb1
 _TAG_NO_REGISTRY_PUBLISHES = "no-such-tag-published"
 
 
-def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
+def _without_registry_tokens_or_cookies(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
+    for recorded_header in list(response["headers"]):
+        if recorded_header.lower() == "set-cookie":
+            del response["headers"][recorded_header]
     body = response["body"]["string"]
     try:
         payload = json.loads(body)
@@ -29,17 +32,23 @@ def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyr
     for token_field in ("token", "access_token"):
         if token_field in payload:
             payload[token_field] = "anonymous-pull-token-removed-from-recording"
+    for timestamp_field in ("issued_at", "expires_in"):
+        _ = payload.pop(timestamp_field, None)
     response["body"]["string"] = json.dumps(payload).encode()
     return response
 
 
 def _as_recorded(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
-    return drop_unneeded_response_headers(_without_registry_tokens(response))
+    return drop_unneeded_response_headers(_without_registry_tokens_or_cookies(response))
 
 
 @pytest.fixture
-def vcr_config() -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy's cassette options mix lists and callables
-    return {"filter_headers": ["authorization"], "before_record_response": _as_recorded}
+def vcr_config(vcr_config: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy's cassette options mix lists and callables
+    return {
+        **vcr_config,
+        "filter_headers": [*vcr_config["filter_headers"], "Authorization"],
+        "before_record_response": _as_recorded,
+    }
 
 
 @pytest.mark.vcr

@@ -6,40 +6,15 @@ interactions:
       - close
       Host:
       - auth.docker.io
-      User-Agent:
-      - Python-urllib/3.12
     method: GET
     uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull
   response:
     body:
       string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
-        "anonymous-pull-token-removed-from-recording", "expires_in": 300, "issued_at":
-        "2026-12-13T16:48:20.550130575Z"}'
+        "anonymous-pull-token-removed-from-recording"}'
     headers:
-      CF-RAY:
-      - a69674b05d32be4c-IAD
-      Connection:
-      - close
       Content-Type:
       - application/json
-      cf-cache-status:
-      - DYNAMIC
-      set-cookie:
-      - __cf_bm=lkA3DkHwodGcydvmD7VwwYOu0XqG_FgsZ_d4i6bJF70-1797180500.5391736-1.0.1.1-hyt7s_qS.pm9b2fgQ2e80ni4Ewm8tt03autyZtKIQ72cnhC6RaCbx8lWT_xLcFsuEvavgMM90xGHBuqK7xTvUesaAyorpJ9g48UgPKQU9KGSdg4IIu67W7VJ9JGk2MDg;
-        HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=auth.docker.io;
-        Expires=Sun, 13 Dec 2026 17:18:20 GMT
-      strict-transport-security:
-      - max-age=31536000
-      x-ratelimit-limit:
-      - 3000, 3000;w=60
-      x-ratelimit-remaining:
-      - '2999'
-      x-ratelimit-reset:
-      - '40'
-      x-trace-id:
-      - 964c97e518b68a8e36179adec7fddc84
-      x-trace-sampled:
-      - 'true'
     status:
       code: 200
       message: OK
@@ -52,16 +27,12 @@ interactions:
       - close
       Host:
       - registry-1.docker.io
-      User-Agent:
-      - Python-urllib/3.12
     method: HEAD
     uri: https://registry-1.docker.io/v2/library/python/manifests/3.13.18-slim-trixie
   response:
     body:
       string: ''
     headers:
-      Connection:
-      - close
       Content-Length:
       - '10373'
       Content-Type:
@@ -70,20 +41,8 @@ interactions:
       - sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
       docker-distribution-api-version:
       - registry/2.0
-      docker-ratelimit-source:
-      - 135.237.130.235
       etag:
       - '"sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"'
-      ratelimit-limit:
-      - 100;w=3600
-      ratelimit-remaining:
-      - 96;w=3600
-      strict-transport-security:
-      - max-age=31536000
-      x-ratelimit-limit:
-      - 100;w=3600
-      x-ratelimit-remaining:
-      - 96;w=3600
     status:
       code: 200
       message: OK

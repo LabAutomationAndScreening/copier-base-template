@@ -6,8 +6,6 @@ interactions:
       - close
       Host:
       - ghcr.io
-      User-Agent:
-      - Python-urllib/3.12
     method: GET
     uri: https://ghcr.io/token?scope=repository:astral-sh/uv:pull
   response:
@@ -18,16 +16,8 @@ interactions:
       - '61'
       Content-Type:
       - application/json
-      Strict-Transport-Security:
-      - max-age=63072000; includeSubDomains; preload
-      X-GitHub-Request-Id:
-      - 7640:35D75C:2FC65F:447844:6B1ECC54
-      connection:
-      - close
       docker-distribution-api-version:
       - registry/2.0
-      x-github-edge-region:
-      - iad
     status:
       code: 200
       message: OK
@@ -40,8 +30,6 @@ interactions:
       - close
       Host:
       - ghcr.io
-      User-Agent:
-      - Python-urllib/3.12
     method: HEAD
     uri: https://ghcr.io/v2/astral-sh/uv/manifests/0.13.10
   response:
@@ -54,18 +42,10 @@ interactions:
       - application/vnd.oci.image.index.v1+json
       ETag:
       - '"sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"'
-      Strict-Transport-Security:
-      - max-age=63072000; includeSubDomains; preload
-      X-GitHub-Request-Id:
-      - 7641:1D8C:33CADA:4C479E:6B1ECC54
-      connection:
-      - close
       docker-content-digest:
       - sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f
       docker-distribution-api-version:
       - registry/2.0
-      x-github-edge-region:
-      - iad
     status:
       code: 200
       message: OK

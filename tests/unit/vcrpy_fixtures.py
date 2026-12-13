@@ -123,20 +123,37 @@ def _logging_body_matcher(r1: VCRRequest, r2: VCRRequest) -> None:
 # Applied to every recording by pytest_recording_configure. A test module that passes its own before_record_response
 # through vcr_config replaces that default for its cassettes, so it should call this too.
 def drop_unneeded_response_headers(response: dict[str, str | dict[str, Any]]) -> dict[str, str | dict[str, Any]]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections (status/headers/body) hold different value types
+    # None of these response headers matter when a recording is replayed: they describe the transport, the CDN or the
+    # rate limit at recording time, and some (a rate limit's source address) identify the machine that recorded it.
     headers_to_filter = (
         "Transfer-Encoding",
+        "Connection",
         "Date",
         "Server",
-    )  # none of these headers in the response matter for unit testing, so might as well make the cassette files smaller
+        "Strict-Transport-Security",
+        "CF-Ray",
+        "CF-Cache-Status",
+        "X-Trace-Id",
+        "X-Trace-Sampled",
+        "RateLimit-Limit",
+        "RateLimit-Remaining",
+        "RateLimit-Reset",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "Docker-RateLimit-Source",
+        "X-GitHub-Request-Id",
+        "X-GitHub-Edge-Region",
+    )
     headers = response["headers"]
     assert isinstance(headers, dict), (
         f"Expected response['headers'] to be a dict, got {type(headers)} with value {headers}"
     )
-    for header in headers_to_filter:
-        if header in headers:
-            del headers[header]
-        if header.lower() in headers:  # some headers are lowercased by the server in the response (e.g. Date, Server)
-            del headers[header.lower()]
+    # Servers spell header names in any case (Date, date, CF-RAY), and HTTP treats them all as the same header.
+    lowercased_headers_to_filter = {header.lower() for header in headers_to_filter}
+    for recorded_header in list(headers):
+        if recorded_header.lower() in lowercased_headers_to_filter:
+            del headers[recorded_header]
     return response
 
 
