@@ -1,0 +1,47 @@
+import json
+from typing import Any
+
+import pytest
+
+from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
+
+# Any published tag of any Docker Hub official image would do; the recorded cassette pins the index digest the
+# registry served for it when it was recorded.
+_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE = "python"
+_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG = "3.13.18-slim-trixie"
+_INDEX_DIGEST_RECORDED_FOR_THAT_TAG = "sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+
+
+def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
+    body = response["body"]["string"]
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return response
+    for token_field in ("token", "access_token"):
+        if token_field in payload:
+            payload[token_field] = "anonymous-pull-token-removed-from-recording"
+    response["body"]["string"] = json.dumps(payload).encode()
+    return response
+
+
+@pytest.fixture
+def vcr_config() -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy's cassette options mix lists and callables
+    return {"filter_headers": ["authorization"], "before_record_response": _without_registry_tokens}
+
+
+@pytest.mark.vcr
+class TestResolveIndexDigest:
+    """Tests for resolve_index_digest directly.
+
+    It wraps the image registries' HTTP APIs, so it is tested against traffic recorded from them.
+    """
+
+    def test_When_resolving_a_docker_hub_official_image_tag__Then_the_tag_multi_platform_index_digest_is_returned(
+        self,
+    ):
+        digest = resolve_index_digest(
+            image=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE, tag=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG
+        )
+
+        assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_TAG

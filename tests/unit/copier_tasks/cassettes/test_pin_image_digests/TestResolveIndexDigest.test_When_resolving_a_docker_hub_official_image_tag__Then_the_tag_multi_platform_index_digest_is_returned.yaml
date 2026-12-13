@@ -1,0 +1,98 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - auth.docker.io
+      User-Agent:
+      - Python-urllib/3.12
+    method: GET
+    uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
+        "anonymous-pull-token-removed-from-recording", "expires_in": 300, "issued_at":
+        "2026-12-13T16:44:03.243507469Z"}'
+    headers:
+      CF-RAY:
+      - a6966e683af41877-IAD
+      Connection:
+      - close
+      Content-Type:
+      - application/json
+      Date:
+      - Sun, 13 Dec 2026 16:44:03 GMT
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      cf-cache-status:
+      - DYNAMIC
+      set-cookie:
+      - __cf_bm=EoA3dOMDh7ob703steX1z7AO8EZtciSbk76WClc4I_I-1797180243.2337372-1.0.1.1-lCU7BUmDZTws1PeIBVAnxnwG0eZtdTQLEe64ww02LBBF3lGWFHq0t3jwLRZj.MopnfwARuc3W5J.oFxam7iq6MYuWyMhLLGwG0kUzPpguEiR5iBcPFM.sQiQPMYeGxqY;
+        HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=auth.docker.io;
+        Expires=Sun, 13 Dec 2026 17:14:03 GMT
+      strict-transport-security:
+      - max-age=31536000
+      x-ratelimit-limit:
+      - 3000, 3000;w=60
+      x-ratelimit-remaining:
+      - '2999'
+      x-ratelimit-reset:
+      - '57'
+      x-trace-id:
+      - 22360fae408e24d483fb8eaec34a82d9
+      x-trace-sampled:
+      - 'false'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - registry-1.docker.io
+      User-Agent:
+      - Python-urllib/3.12
+    method: HEAD
+    uri: https://registry-1.docker.io/v2/library/python/manifests/3.13.18-slim-trixie
+  response:
+    body:
+      string: ''
+    headers:
+      Connection:
+      - close
+      Content-Length:
+      - '10373'
+      Content-Type:
+      - application/vnd.oci.image.index.v1+json
+      Date:
+      - Sun, 13 Dec 2026 16:44:03 GMT
+      docker-content-digest:
+      - sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+      docker-distribution-api-version:
+      - registry/2.0
+      docker-ratelimit-source:
+      - 135.237.130.235
+      etag:
+      - '"sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"'
+      ratelimit-limit:
+      - 100;w=3600
+      ratelimit-remaining:
+      - 96;w=3600
+      strict-transport-security:
+      - max-age=31536000
+      x-ratelimit-limit:
+      - 100;w=3600
+      x-ratelimit-remaining:
+      - 96;w=3600
+    status:
+      code: 200
+      message: OK
+version: 1
