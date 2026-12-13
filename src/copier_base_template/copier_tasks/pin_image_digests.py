@@ -10,17 +10,23 @@ MULTI_PLATFORM_INDEX_MEDIA_TYPES = (
 
 
 def resolve_index_digest(*, image: str, tag: str) -> str:
-    repository = f"library/{image}"
-    token_url = f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull"
-    with urllib.request.urlopen(token_url) as token_response:
+    if image.startswith("ghcr.io/"):
+        registry = "ghcr.io"
+        repository = image.removeprefix("ghcr.io/")
+        token_url = f"https://ghcr.io/token?scope=repository:{repository}:pull"
+    else:
+        registry = "registry-1.docker.io"
+        repository = f"library/{image}"
+        token_url = f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull"
+    with urllib.request.urlopen(token_url) as token_response:  # noqa: S310 # https URLs on fixed registry hosts
         token = json.load(token_response)["token"]
     manifest_request = urllib.request.Request(
-        f"https://registry-1.docker.io/v2/{repository}/manifests/{tag}",
+        f"https://{registry}/v2/{repository}/manifests/{tag}",
         method="HEAD",
         headers={
             "Authorization": f"Bearer {token}",
             "Accept": ", ".join(MULTI_PLATFORM_INDEX_MEDIA_TYPES),
         },
     )
-    with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # fixed https URL built from constants
+    with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
         return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD

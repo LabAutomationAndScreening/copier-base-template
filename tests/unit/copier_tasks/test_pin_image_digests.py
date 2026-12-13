@@ -10,6 +10,10 @@ from copier_base_template.copier_tasks.pin_image_digests import resolve_index_di
 _ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE = "python"
 _ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG = "3.13.18-slim-trixie"
 _INDEX_DIGEST_RECORDED_FOR_THAT_TAG = "sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+# Likewise any published tag of any public ghcr.io image.
+_ARBITRARY_GHCR_IMAGE = "ghcr.io/astral-sh/uv"
+_ARBITRARY_GHCR_IMAGE_TAG = "0.13.10"
+_INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
 
 
 def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
@@ -45,3 +49,8 @@ class TestResolveIndexDigest:
         )
 
         assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_TAG
+
+    def test_When_resolving_a_ghcr_image_tag__Then_the_tag_multi_platform_index_digest_is_returned(self):
+        digest = resolve_index_digest(image=_ARBITRARY_GHCR_IMAGE, tag=_ARBITRARY_GHCR_IMAGE_TAG)
+
+        assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG
