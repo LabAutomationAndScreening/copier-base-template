@@ -95,7 +95,7 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     _ = dockerfile.write_text(_FROM_LINE.sub(pinned, dockerfile.read_text()))
 
 
-def main(argv: list[str] | None = None) -> None:
+def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Pin container image tags to the multi-platform digests they point to."
     )
@@ -109,7 +109,20 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Succeed without changing anything when the Dockerfile doesn't exist.",
     )
+    lookup = commands.add_parser(
+        "lookup", help="Print IMAGE:TAG pinned to its digest, for a template's own image references."
+    )
+    _ = lookup.add_argument("reference", metavar="IMAGE:TAG")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = _argument_parser()
     args = parser.parse_args(argv)
+    if args.command == "lookup":
+        image, tag = args.reference.rsplit(":", 1)
+        print(f"{image}:{tag}@{resolve_index_digest(image=image, tag=tag)}")  # noqa: T201 # the pinned reference is this command's output
+        return
     dockerfile = Path(args.dockerfile)
     if not dockerfile.exists():
         if not args.missing_file_ok:

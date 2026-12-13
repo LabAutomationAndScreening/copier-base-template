@@ -264,3 +264,15 @@ class TestMain:
         main(["pin", "--dockerfile", str(missing_dockerfile), "--missing-file-ok"])
 
         assert not missing_dockerfile.exists()
+
+    def test_When_looking_up_an_image_tag__Then_the_reference_pinned_to_its_digest_is_printed(
+        self, capsys: pytest.CaptureFixture[str]
+    ):
+        image = self.faker.word()
+        tag = self.faker.numerify("#.##.#")
+        digest = _random_digest()
+        self.digests_by_reference[(image, tag)] = digest
+
+        main(["lookup", f"{image}:{tag}"])
+
+        assert capsys.readouterr().out == f"{image}:{tag}@{digest}\n"
