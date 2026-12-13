@@ -196,3 +196,16 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == pinned_from_line
+
+    def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
+        builder_image, builder_tag, builder_digest = self._published_image_tag()
+        runtime_image, runtime_tag, runtime_digest = self._published_image_tag()
+        _ = self.dockerfile.write_text(
+            f"FROM {builder_image}:{builder_tag}\nRUN true\nFROM {runtime_image}:{runtime_tag}\n"
+        )
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == (
+            f"FROM {builder_image}:{builder_tag}@{builder_digest}\nRUN true\nFROM {runtime_image}:{runtime_tag}@{runtime_digest}\n"
+        )
