@@ -1,6 +1,7 @@
 import json
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from http import HTTPStatus
 
 # Asking for a multi-platform index (OCI or Docker's older manifest list) makes the registry answer with the digest the
@@ -21,25 +22,49 @@ class ImageNotFoundError(Exception):
         super().__init__(f"{image} doesn't exist, or isn't public")
 
 
+@dataclass(frozen=True)
+class _Registry:
+    api_host: str
+    # The endpoint that issues an anonymous pull token; None for a registry that serves public manifests without one
+    auth_url_template: str | None
+
+
+_DOCKER_HUB = _Registry(
+    api_host="registry-1.docker.io",
+    auth_url_template="https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull",
+)
+_REGISTRIES_BY_IMAGE_PREFIX = {
+    "ghcr.io/": _Registry(
+        api_host="ghcr.io", auth_url_template="https://ghcr.io/token?scope=repository:{repository}:pull"
+    ),
+    "mcr.microsoft.com/": _Registry(api_host="mcr.microsoft.com", auth_url_template=None),
+}
+
+
+def _registry_and_repository(image: str) -> tuple[_Registry, str]:
+    for prefix, registry in _REGISTRIES_BY_IMAGE_PREFIX.items():
+        if image.startswith(prefix):
+            return registry, image.removeprefix(prefix)
+    return _DOCKER_HUB, f"library/{image}"
+
+
+def _anonymous_pull_token(*, registry: _Registry, repository: str) -> str | None:
+    if registry.auth_url_template is None:
+        return None
+    token_url = registry.auth_url_template.format(repository=repository)
+    with urllib.request.urlopen(token_url) as token_response:  # noqa: S310 # https URLs on fixed registry hosts
+        return json.load(token_response)["token"]  # pyrefly: ignore[no-any-return-explicit] # the registry's JSON body is untyped; its token field is a string
+
+
 def resolve_index_digest(*, image: str, tag: str) -> str:
-    if image.startswith("ghcr.io/"):
-        registry = "ghcr.io"
-        repository = image.removeprefix("ghcr.io/")
-        token_url = f"https://ghcr.io/token?scope=repository:{repository}:pull"
-    else:
-        registry = "registry-1.docker.io"
-        repository = f"library/{image}"
-        token_url = f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull"
+    registry, repository = _registry_and_repository(image)
+    headers: dict[str, str] = {"Accept": ", ".join(MULTI_PLATFORM_INDEX_MEDIA_TYPES)}
     try:
-        with urllib.request.urlopen(token_url) as token_response:  # noqa: S310 # https URLs on fixed registry hosts
-            token = json.load(token_response)["token"]
+        token = _anonymous_pull_token(registry=registry, repository=repository)
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
         manifest_request = urllib.request.Request(
-            f"https://{registry}/v2/{repository}/manifests/{tag}",
-            method="HEAD",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": ", ".join(MULTI_PLATFORM_INDEX_MEDIA_TYPES),
-            },
+            f"https://{registry.api_host}/v2/{repository}/manifests/{tag}", method="HEAD", headers=headers
         )
         with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
             return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD

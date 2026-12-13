@@ -24,6 +24,10 @@ _INDEX_DIGEST_RECORDED_FOR_THAT_TAG = "sha256:168d3a5d10f2152f8e8d77b6843ac82c22
 _ARBITRARY_GHCR_IMAGE = "ghcr.io/astral-sh/uv"
 _ARBITRARY_GHCR_IMAGE_TAG = "0.13.10"
 _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
+# Likewise any published tag of any mcr.microsoft.com image.
+_ARBITRARY_MCR_IMAGE = "mcr.microsoft.com/devcontainers/universal"
+_ARBITRARY_MCR_IMAGE_TAG = "6.1.15-noble"
+_INDEX_DIGEST_RECORDED_FOR_THAT_MCR_TAG = "sha256:2e679271a5a75d6da7b7271cb90149099e13142da89dd2f7225b23cf36dcc9fb"
 _TAG_NO_REGISTRY_PUBLISHES = "no-such-tag-published"
 _DOCKER_HUB_OFFICIAL_IMAGE_THAT_DOES_NOT_EXIST = "no-such-image-published"
 _GHCR_IMAGE_THAT_DOES_NOT_EXIST = "ghcr.io/no-such-org-published/no-such-image-published"
@@ -125,3 +129,8 @@ class TestResolveIndexDigest:
     def test_When_resolving_a_ghcr_image_that_does_not_exist__Then_an_error_names_the_image(self):
         with pytest.raises(ImageNotFoundError, match=_GHCR_IMAGE_THAT_DOES_NOT_EXIST):
             _ = resolve_index_digest(image=_GHCR_IMAGE_THAT_DOES_NOT_EXIST, tag=_ARBITRARY_GHCR_IMAGE_TAG)
+
+    def test_When_resolving_an_mcr_image_tag__Then_the_tag_multi_platform_index_digest_is_returned(self):
+        digest = resolve_index_digest(image=_ARBITRARY_MCR_IMAGE, tag=_ARBITRARY_MCR_IMAGE_TAG)
+
+        assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_MCR_TAG
