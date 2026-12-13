@@ -56,7 +56,9 @@ def _anonymous_pull_token(*, registry: _Registry, repository: str) -> str | None
         return None
     token_url = registry.auth_url_template.format(repository=repository)
     with urllib.request.urlopen(token_url) as token_response:  # noqa: S310 # https URLs on fixed registry hosts
-        return json.load(token_response)["token"]  # pyrefly: ignore[no-any-return-explicit] # the registry's JSON body is untyped; its token field is a string
+        token = json.load(token_response)["token"]
+    assert isinstance(token, str), f"{token_url} answered with a token that isn't a string: {token!r}"
+    return token
 
 
 def resolve_index_digest(*, image: str, tag: str) -> str:
@@ -70,7 +72,7 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
             f"https://{registry.api_host}/v2/{repository}/manifests/{tag}", method="HEAD", headers=headers
         )
         with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
-            return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD
+            digest = manifest_response.headers["Docker-Content-Digest"]
     except urllib.error.HTTPError as error:
         # Registries answer a repository that doesn't exist the same way as one that isn't public: Docker Hub refuses
         # the manifest request, ghcr.io refuses the pull token itself.
@@ -81,6 +83,9 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         if error.code == HTTPStatus.NOT_FOUND:
             raise ImageTagNotFoundError(image=image, tag=tag) from error
         raise
+    else:
+        assert isinstance(digest, str), f"{registry.api_host} sent no Docker-Content-Digest header for {image}:{tag}"
+        return digest
 
 
 _FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE)
