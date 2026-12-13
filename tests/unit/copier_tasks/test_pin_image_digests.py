@@ -244,3 +244,23 @@ class TestMain:
         main(["pin", "--dockerfile", str(dockerfile)])
 
         assert dockerfile.read_text() == f"FROM {image}:{tag}@{digest}\n"
+
+    def test_When_pinning_a_dockerfile_that_does_not_exist__Then_it_exits_with_an_error_naming_the_file(
+        self, capsys: pytest.CaptureFixture[str]
+    ):
+        missing_dockerfile = self.tmp_path / "Dockerfile"
+
+        with pytest.raises(SystemExit) as raised:  # noqa: PT011 # argparse reports every usage error as a bare SystemExit; the message is checked on stderr below
+            main(["pin", "--dockerfile", str(missing_dockerfile)])
+
+        assert raised.value.code != 0
+        assert str(missing_dockerfile) in capsys.readouterr().err
+
+    def test_Given_missing_files_are_allowed__When_pinning_a_dockerfile_that_does_not_exist__Then_it_succeeds_without_creating_it(
+        self,
+    ):
+        missing_dockerfile = self.tmp_path / "Dockerfile"
+
+        main(["pin", "--dockerfile", str(missing_dockerfile), "--missing-file-ok"])
+
+        assert not missing_dockerfile.exists()
