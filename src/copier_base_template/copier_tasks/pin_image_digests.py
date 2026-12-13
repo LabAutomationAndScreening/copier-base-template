@@ -46,4 +46,6 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
     except urllib.error.HTTPError as error:
         if error.code == HTTPStatus.UNAUTHORIZED:
             raise ImageNotFoundError(image=image) from error
-        raise ImageTagNotFoundError(image=image, tag=tag) from error
+        if error.code == HTTPStatus.NOT_FOUND:
+            raise ImageTagNotFoundError(image=image, tag=tag) from error
+        raise

@@ -1,4 +1,10 @@
+import io
 import json
+import random
+import urllib.error
+import urllib.request
+from email.message import Message
+from http import HTTPStatus
 from typing import Any
 
 import pytest
@@ -44,6 +50,16 @@ def _as_recorded(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore
     return drop_unneeded_response_headers(_without_registry_tokens_or_cookies(response))
 
 
+def _random_error_status_other_than_not_found_or_unauthorized() -> HTTPStatus:
+    return random.choice(
+        [
+            status
+            for status in HTTPStatus
+            if status.value >= HTTPStatus.BAD_REQUEST and status not in (HTTPStatus.NOT_FOUND, HTTPStatus.UNAUTHORIZED)
+        ]
+    )
+
+
 @pytest.fixture
 def vcr_config(vcr_config: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy's cassette options mix lists and callables
     return {
@@ -57,7 +73,8 @@ def vcr_config(vcr_config: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore
 class TestResolveIndexDigest:
     """Tests for resolve_index_digest directly.
 
-    It wraps the image registries' HTTP APIs, so it is tested against traffic recorded from them.
+    It wraps the image registries' HTTP APIs, so it is tested against traffic recorded from them, except for a response
+    no registry can be made to give on demand, which is simulated.
     """
 
     def test_When_resolving_a_docker_hub_official_image_tag__Then_the_tag_multi_platform_index_digest_is_returned(
@@ -84,4 +101,21 @@ class TestResolveIndexDigest:
         with pytest.raises(ImageNotFoundError, match=_DOCKER_HUB_OFFICIAL_IMAGE_THAT_DOES_NOT_EXIST):
             _ = resolve_index_digest(
                 image=_DOCKER_HUB_OFFICIAL_IMAGE_THAT_DOES_NOT_EXIST, tag=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG
+            )
+
+    def test_Given_the_registry_answers_the_manifest_request_with_another_error_status__When_resolving__Then_that_error_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        error_status = _random_error_status_other_than_not_found_or_unauthorized()
+
+        def token_then_error(request: str | urllib.request.Request) -> io.BytesIO:
+            if isinstance(request, str):
+                return io.BytesIO(json.dumps({"token": "any-token"}).encode())
+            raise urllib.error.HTTPError(request.full_url, error_status, error_status.phrase, Message(), None)
+
+        monkeypatch.setattr(urllib.request, urllib.request.urlopen.__name__, token_then_error)
+
+        with pytest.raises(urllib.error.HTTPError, match=rf"HTTP Error {error_status.value}:"):
+            _ = resolve_index_digest(
+                image=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE, tag=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE_TAG
             )
