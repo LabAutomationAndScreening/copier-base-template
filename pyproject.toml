@@ -21,6 +21,7 @@ dev = [
     "pyyaml>=6.0.3",
     "pytest-recording>=0.15.0",
     "vcrpy>=9.4.2",
+    "pytest-mock>=3.17.0",
 ]
 
 [tool.uv]

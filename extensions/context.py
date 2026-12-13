@@ -41,6 +41,7 @@ class ContextUpdater(ContextHook):
         context["python_faker_version"] = ">=40.63.0"
         context["vcrpy_version"] = ">=9.4.2"
         context["pytest_recording_version"] = ">=0.15.0"
+        context["pytest_mock_version"] = ">=3.17.0"
         #######
         context["sphinx_version"] = "9.0.4"
         context["pulumi_version"] = ">=3.265.0"
@@ -64,7 +65,6 @@ class ContextUpdater(ContextHook):
         context["uvicorn_version"] = ">=0.55.0"
         context["lab_auto_pulumi_version"] = ">=0.7.0"
         context["ariadne_codegen_version"] = ">=0.18.0"
-        context["pytest_mock_version"] = ">=3.17.0"
         context["uuid_utils_version"] = ">=1.3.0"
         context["syrupy_version"] = ">=7.0.3"
         context["structlog_version"] = ">=26.1.0"
