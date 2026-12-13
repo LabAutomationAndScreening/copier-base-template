@@ -186,3 +186,13 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\n"
+
+    def test_When_a_from_line_already_pins_a_digest__Then_it_is_left_as_it_is(self):
+        image = self.faker.word()
+        tag = self.faker.numerify("#.##.#")
+        pinned_from_line = f"FROM {image}:{tag}@{_random_digest()}\n"
+        _ = self.dockerfile.write_text(pinned_from_line)
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == pinned_from_line
