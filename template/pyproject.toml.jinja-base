@@ -49,5 +49,4 @@ cannot_depend_on = ["tests.**.conftest"]
 [[tool.tach.modules]]
 path = "tests.**.conftest"
 cannot_depend_on = ["tests.**.conftest"]
-visibility = []
-{% endraw %}
+visibility = []{% endraw %}
