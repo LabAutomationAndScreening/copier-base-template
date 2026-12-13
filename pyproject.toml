@@ -15,6 +15,7 @@ dependencies = [
     "copier-template-extensions==0.3.4",
     "pyyaml>=6.0.3",
     "pydantic>=2.10.3",
+    "pytest-recording>=0.15.0",
 ]
 
 [tool.uv]
@@ -47,7 +48,7 @@ visibility = []
 
 [tool.tach.external]
 # Tooling run from the command line or as pytest plugins, or imported only by the tests (which check-external skips)
-exclude = ["copier", "faker", "mutmut", "pyrefly", "pytest", "pytest_cov", "pytest_randomly", "pyyaml"]
+exclude = ["copier", "faker", "mutmut", "pyrefly", "pytest", "pytest_cov", "pytest_randomly", "pytest_recording", "pyyaml"]
 
 [tool.mutmut]
 source_paths = [ "src/" ]
