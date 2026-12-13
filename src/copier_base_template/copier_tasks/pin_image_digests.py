@@ -130,3 +130,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{dockerfile} not found; nothing to pin.")  # noqa: T201 # copier task output must reach the user
         return
     pin_images_in_dockerfile(dockerfile=dockerfile)
+
+
+if __name__ == "__main__":
+    main()

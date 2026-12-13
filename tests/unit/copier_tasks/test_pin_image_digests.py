@@ -20,6 +20,8 @@ from copier_base_template.copier_tasks.pin_image_digests import pin_images_in_do
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
 
 from ..vcrpy_fixtures import drop_unneeded_response_headers
+from .helpers import SCRIPT_PATH_ROOT
+from .helpers import run_copier_task
 
 # Any published tag of any Docker Hub official image would do; the recorded cassette pins the index digest the
 # registry served for it when it was recorded.
@@ -276,3 +278,14 @@ class TestMain:
         main(["lookup", f"{image}:{tag}"])
 
         assert capsys.readouterr().out == f"{image}:{tag}@{digest}\n"
+
+
+def test_When_run_as_a_script_on_a_dockerfile_that_does_not_exist__Then_it_exits_with_an_error_naming_the_file(
+    tmp_path: Path,
+):
+    missing_dockerfile = tmp_path / "Dockerfile"
+
+    result = run_copier_task(SCRIPT_PATH_ROOT / "pin_image_digests.py", "pin", "--dockerfile", str(missing_dockerfile))
+
+    assert result.returncode != 0
+    assert str(missing_dockerfile) in result.stderr
