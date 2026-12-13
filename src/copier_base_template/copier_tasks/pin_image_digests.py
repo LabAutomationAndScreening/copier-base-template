@@ -1,3 +1,4 @@
+import argparse
 import json
 import re
 import urllib.error
@@ -92,3 +93,16 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
 
     _ = dockerfile.write_text(_FROM_LINE.sub(pinned, dockerfile.read_text()))
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Pin container image tags to the multi-platform digests they point to."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    pin = commands.add_parser(
+        "pin", help="Pin each FROM line's image tag in a Dockerfile that doesn't pin a digest yet."
+    )
+    _ = pin.add_argument("--dockerfile", required=True)
+    args = parser.parse_args(argv)
+    pin_images_in_dockerfile(dockerfile=Path(args.dockerfile))

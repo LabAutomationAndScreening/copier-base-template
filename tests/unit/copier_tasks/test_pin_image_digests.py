@@ -15,6 +15,7 @@ from faker import Faker
 from copier_base_template.copier_tasks import pin_image_digests
 from copier_base_template.copier_tasks.pin_image_digests import ImageNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
+from copier_base_template.copier_tasks.pin_image_digests import main
 from copier_base_template.copier_tasks.pin_image_digests import pin_images_in_dockerfile
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
 
@@ -73,6 +74,20 @@ def _random_error_status_meaning_neither_a_missing_image_nor_a_missing_tag() -> 
 
 def _random_digest() -> str:
     return f"sha256:{secrets.token_hex(32)}"
+
+
+def _registry_lookup_answering_from(monkeypatch: pytest.MonkeyPatch) -> dict[tuple[str, str], str]:
+    """Replace the registry lookup with one that answers from the returned dict, keyed by (image, tag).
+
+    Asking for an image the dict doesn't hold fails the test, so a test proves which images it looked up.
+    """
+    digests_by_reference: dict[tuple[str, str], str] = {}
+
+    def digest_for(*, image: str, tag: str) -> str:
+        return digests_by_reference[(image, tag)]
+
+    monkeypatch.setattr(pin_image_digests, resolve_index_digest.__name__, digest_for)
+    return digests_by_reference
 
 
 @pytest.fixture
@@ -156,12 +171,7 @@ class TestPinImagesInDockerfile:
     def _setup(self, faker: Faker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         self.faker = faker
         self.dockerfile = tmp_path / "Dockerfile"
-        self.digests_by_reference: dict[tuple[str, str], str] = {}
-
-        def digest_for(*, image: str, tag: str) -> str:
-            return self.digests_by_reference[(image, tag)]
-
-        monkeypatch.setattr(pin_image_digests, resolve_index_digest.__name__, digest_for)
+        self.digests_by_reference = _registry_lookup_answering_from(monkeypatch)
 
     def _published_image_tag(self) -> tuple[str, str, str]:
         image = self.faker.word()
@@ -209,3 +219,28 @@ class TestPinImagesInDockerfile:
         assert self.dockerfile.read_text() == (
             f"FROM {builder_image}:{builder_tag}@{builder_digest}\nRUN true\nFROM {runtime_image}:{runtime_tag}@{runtime_digest}\n"
         )
+
+
+class TestMain:
+    """Tests for main directly.
+
+    Run as a subprocess it would look digests up in the live registries, which recordings can't stand in for there.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, faker: Faker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        self.faker = faker
+        self.tmp_path = tmp_path
+        self.digests_by_reference = _registry_lookup_answering_from(monkeypatch)
+
+    def test_When_pinning_a_dockerfile__Then_its_from_lines_are_pinned(self):
+        image = self.faker.word()
+        tag = self.faker.numerify("#.##.#")
+        digest = _random_digest()
+        self.digests_by_reference[(image, tag)] = digest
+        dockerfile = self.tmp_path / "Dockerfile"
+        _ = dockerfile.write_text(f"FROM {image}:{tag}\n")
+
+        main(["pin", "--dockerfile", str(dockerfile)])
+
+        assert dockerfile.read_text() == f"FROM {image}:{tag}@{digest}\n"
