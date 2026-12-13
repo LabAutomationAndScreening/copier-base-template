@@ -163,13 +163,26 @@ class TestPinImagesInDockerfile:
 
         monkeypatch.setattr(pin_image_digests, resolve_index_digest.__name__, digest_for)
 
-    def test_When_a_from_line_names_an_image_tag_without_a_digest__Then_it_is_pinned_to_the_tag_index_digest(self):
+    def _published_image_tag(self) -> tuple[str, str, str]:
         image = self.faker.word()
         tag = self.faker.numerify("#.##.#")
         digest = _random_digest()
         self.digests_by_reference[(image, tag)] = digest
+        return image, tag, digest
+
+    def test_When_a_from_line_names_an_image_tag_without_a_digest__Then_it_is_pinned_to_the_tag_index_digest(self):
+        image, tag, digest = self._published_image_tag()
         _ = self.dockerfile.write_text(f"FROM {image}:{tag}\n")
 
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest}\n"
+
+    def test_When_a_from_line_names_a_build_stage__Then_the_image_is_pinned_and_the_stage_name_kept(self):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag} AS {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\n"

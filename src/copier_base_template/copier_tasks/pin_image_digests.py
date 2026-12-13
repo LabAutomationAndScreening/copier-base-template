@@ -82,13 +82,13 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         raise
 
 
-_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>\S+)$", re.MULTILINE)
+_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     def pinned(from_line: re.Match[str]) -> str:
         image = from_line["image"]
         tag = from_line["tag"]
-        return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}"
+        return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
 
     _ = dockerfile.write_text(_FROM_LINE.sub(pinned, dockerfile.read_text()))
