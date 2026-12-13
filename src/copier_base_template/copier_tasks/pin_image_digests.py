@@ -1,6 +1,7 @@
 import json
 import urllib.error
 import urllib.request
+from http import HTTPStatus
 
 # Asking for a multi-platform index (OCI or Docker's older manifest list) makes the registry answer with the digest the
 # tag itself points to, not the digest of one platform's image inside it.
@@ -13,6 +14,11 @@ MULTI_PLATFORM_INDEX_MEDIA_TYPES = (
 class ImageTagNotFoundError(Exception):
     def __init__(self, *, image: str, tag: str) -> None:
         super().__init__(f"{image}:{tag} is not published")
+
+
+class ImageNotFoundError(Exception):
+    def __init__(self, *, image: str) -> None:
+        super().__init__(f"{image} doesn't exist, or isn't public")
 
 
 def resolve_index_digest(*, image: str, tag: str) -> str:
@@ -38,4 +44,6 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
             return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD
     except urllib.error.HTTPError as error:
+        if error.code == HTTPStatus.UNAUTHORIZED:
+            raise ImageNotFoundError(image=image) from error
         raise ImageTagNotFoundError(image=image, tag=tag) from error
