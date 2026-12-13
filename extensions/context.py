@@ -39,6 +39,8 @@ class ContextUpdater(ContextHook):
         # on the fly in CI have no committed lock file to hold the version still.
         context["pyrefly_version"] = "==1.4.0"
         context["python_faker_version"] = ">=40.63.0"
+        context["vcrpy_version"] = ">=9.4.2"
+        context["pytest_recording_version"] = ">=0.15.0"
         #######
         context["sphinx_version"] = "9.0.4"
         context["pulumi_version"] = ">=3.265.0"
@@ -69,8 +71,6 @@ class ContextUpdater(ContextHook):
         context["httpx_version"] = ">=0.29.0"
         context["httpx2_version"] = ">=2.16.2"
         context["python_kiota_bundle_version"] = ">=1.14.1"
-        context["vcrpy_version"] = ">=9.4.2"
-        context["pytest_recording_version"] = ">=0.15.0"
         context["pytest_asyncio_version"] = ">=1.5.0"
         context["pytest_timeout_version"] = ">=2.4.0"
         context["pytest_reserial_version"] = ">=0.6.1"
