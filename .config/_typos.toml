@@ -15,6 +15,7 @@ extend-ignore-re = [
 [files]
 extend-exclude = [
     # Files specific to this repository
+    "tests/unit/wait_for_ai_review/check_runs/*.json", # responses recorded from GitHub, whose ids must stay as GitHub returned them
 
 
     # Files managed by the base template
