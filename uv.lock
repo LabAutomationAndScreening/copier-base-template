@@ -63,11 +63,15 @@ name = "copier-base-template"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "copier" },
     { name = "copier-template-extensions" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "copier" },
     { name = "faker" },
     { name = "mutmut" },
-    { name = "pydantic" },
     { name = "pyrefly" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -79,11 +83,15 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "copier", specifier = "==9.19.1" },
     { name = "copier-template-extensions", specifier = "==0.3.4" },
+    { name = "pydantic", specifier = ">=2.10.3" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "copier", specifier = "==9.19.1" },
     { name = "faker", specifier = ">=40.63.0" },
     { name = "mutmut", specifier = ">=3.9.0" },
-    { name = "pydantic", specifier = ">=2.10.3" },
     { name = "pyrefly", specifier = "==1.4.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

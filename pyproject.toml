@@ -5,6 +5,12 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12.7"
 dependencies = [
+    "copier-template-extensions==0.3.4",
+    "pydantic>=2.10.3",
+]
+
+[dependency-groups]
+dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-randomly>=5.1.0",
@@ -12,9 +18,7 @@ dependencies = [
     "pyrefly==1.4.0",
     "mutmut>=3.9.0",
     "copier==9.19.1",
-    "copier-template-extensions==0.3.4",
     "pyyaml>=6.0.3",
-    "pydantic>=2.10.3",
     "pytest-recording>=0.15.0",
     "vcrpy>=9.4.2",
 ]
@@ -46,10 +50,6 @@ cannot_depend_on = ["tests.**.conftest"]
 path = "tests.**.conftest"
 cannot_depend_on = ["tests.**.conftest"]
 visibility = []
-
-[tool.tach.external]
-# Tooling run from the command line or as pytest plugins, or imported only by the tests (which check-external skips)
-exclude = ["copier", "faker", "mutmut", "pyrefly", "pytest", "pytest_cov", "pytest_randomly", "pytest_recording", "pyyaml", "vcrpy"]
 
 [tool.mutmut]
 source_paths = [ "src/" ]

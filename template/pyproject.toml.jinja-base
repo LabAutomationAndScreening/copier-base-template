@@ -9,13 +9,21 @@ dependencies = [
 
 
     # Managed by upstream template
+    "copier-template-extensions{% endraw %}{{ copier_template_extensions_version }}{% raw %}",
+]
+
+[dependency-groups]
+dev = [
+    # Specific to this template
+
+
+    # Managed by upstream template
     "pytest{% endraw %}{{ pytest_version }}{% raw %}",
     "pytest-cov{% endraw %}{{ pytest_cov_version }}{% raw %}",
     "pytest-randomly{% endraw %}{{ pytest_randomly_version }}{% raw %}",
     "faker{% endraw %}{{ python_faker_version }}{% raw %}",
     "pyrefly{% endraw %}{{ pyrefly_version }}{% raw %}",
     "copier{% endraw %}{{ copier_version }}{% raw %}",
-    "copier-template-extensions{% endraw %}{{ copier_template_extensions_version }}{% raw %}"
 ]
 
 [[tool.uv.index]]
@@ -42,7 +50,4 @@ cannot_depend_on = ["tests.**.conftest"]
 path = "tests.**.conftest"
 cannot_depend_on = ["tests.**.conftest"]
 visibility = []
-
-[tool.tach.external]
-# Tooling run from the command line or as pytest plugins, or imported only by the tests (which check-external skips)
-exclude = ["copier", "faker", "pyrefly", "pytest", "pytest_cov", "pytest_randomly"]{% endraw %}
+{% endraw %}
