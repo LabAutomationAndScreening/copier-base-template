@@ -1,8 +1,10 @@
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from http import HTTPStatus
+from pathlib import Path
 
 # Asking for a multi-platform index (OCI or Docker's older manifest list) makes the registry answer with the digest the
 # tag itself points to, not the digest of one platform's image inside it.
@@ -78,3 +80,15 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         if error.code == HTTPStatus.NOT_FOUND:
             raise ImageTagNotFoundError(image=image, tag=tag) from error
         raise
+
+
+_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>\S+)$", re.MULTILINE)
+
+
+def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
+    def pinned(from_line: re.Match[str]) -> str:
+        image = from_line["image"]
+        tag = from_line["tag"]
+        return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}"
+
+    _ = dockerfile.write_text(_FROM_LINE.sub(pinned, dockerfile.read_text()))

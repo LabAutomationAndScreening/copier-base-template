@@ -1,16 +1,21 @@
 import io
 import json
 import random
+import secrets
 import urllib.error
 import urllib.request
 from email.message import Message
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any
 
 import pytest
+from faker import Faker
 
+from copier_base_template.copier_tasks import pin_image_digests
 from copier_base_template.copier_tasks.pin_image_digests import ImageNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
+from copier_base_template.copier_tasks.pin_image_digests import pin_images_in_dockerfile
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
 
 from ..vcrpy_fixtures import drop_unneeded_response_headers
@@ -64,6 +69,10 @@ def _random_error_status_meaning_neither_a_missing_image_nor_a_missing_tag() -> 
             and status not in (HTTPStatus.NOT_FOUND, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
         ]
     )
+
+
+def _random_digest() -> str:
+    return f"sha256:{secrets.token_hex(32)}"
 
 
 @pytest.fixture
@@ -134,3 +143,33 @@ class TestResolveIndexDigest:
         digest = resolve_index_digest(image=_ARBITRARY_MCR_IMAGE, tag=_ARBITRARY_MCR_IMAGE_TAG)
 
         assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_MCR_TAG
+
+
+class TestPinImagesInDockerfile:
+    """Tests for pin_images_in_dockerfile directly.
+
+    The command line looks digests up in the live registries, which a test running it as a subprocess can't replace
+    with recordings, so these tests call the pinning directly with the lookup replaced.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, faker: Faker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        self.faker = faker
+        self.dockerfile = tmp_path / "Dockerfile"
+        self.digests_by_reference: dict[tuple[str, str], str] = {}
+
+        def digest_for(*, image: str, tag: str) -> str:
+            return self.digests_by_reference[(image, tag)]
+
+        monkeypatch.setattr(pin_image_digests, resolve_index_digest.__name__, digest_for)
+
+    def test_When_a_from_line_names_an_image_tag_without_a_digest__Then_it_is_pinned_to_the_tag_index_digest(self):
+        image = self.faker.word()
+        tag = self.faker.numerify("#.##.#")
+        digest = _random_digest()
+        self.digests_by_reference[(image, tag)] = digest
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest}\n"
