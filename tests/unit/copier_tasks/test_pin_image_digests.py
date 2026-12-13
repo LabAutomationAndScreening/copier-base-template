@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
 
 # Any published tag of any Docker Hub official image would do; the recorded cassette pins the index digest the
@@ -14,6 +15,7 @@ _INDEX_DIGEST_RECORDED_FOR_THAT_TAG = "sha256:168d3a5d10f2152f8e8d77b6843ac82c22
 _ARBITRARY_GHCR_IMAGE = "ghcr.io/astral-sh/uv"
 _ARBITRARY_GHCR_IMAGE_TAG = "0.13.10"
 _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
+_TAG_NO_REGISTRY_PUBLISHES = "no-such-tag-published"
 
 
 def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
@@ -54,3 +56,9 @@ class TestResolveIndexDigest:
         digest = resolve_index_digest(image=_ARBITRARY_GHCR_IMAGE, tag=_ARBITRARY_GHCR_IMAGE_TAG)
 
         assert digest == _INDEX_DIGEST_RECORDED_FOR_THAT_GHCR_TAG
+
+    def test_When_resolving_a_tag_the_registry_does_not_publish__Then_an_error_names_the_image_and_tag(self):
+        with pytest.raises(
+            ImageTagNotFoundError, match=rf"{_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE}.*{_TAG_NO_REGISTRY_PUBLISHES}"
+        ):
+            _ = resolve_index_digest(image=_ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE, tag=_TAG_NO_REGISTRY_PUBLISHES)

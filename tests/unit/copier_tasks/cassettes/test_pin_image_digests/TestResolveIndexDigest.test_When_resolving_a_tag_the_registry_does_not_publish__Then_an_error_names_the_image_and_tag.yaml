@@ -1,0 +1,94 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - auth.docker.io
+      User-Agent:
+      - Python-urllib/3.12
+    method: GET
+    uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
+        "anonymous-pull-token-removed-from-recording", "expires_in": 300, "issued_at":
+        "2026-12-13T16:46:06.17176642Z"}'
+    headers:
+      CF-RAY:
+      - a69671688de61877-IAD
+      Connection:
+      - close
+      Content-Type:
+      - application/json
+      Date:
+      - Sun, 13 Dec 2026 16:46:06 GMT
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      cf-cache-status:
+      - DYNAMIC
+      set-cookie:
+      - __cf_bm=3_26jOkjz8BrCQNJqGFoSwIRqJjl6iGiYFGFpsD2UQk-1797180366.1625426-1.0.1.1-KJzXMZkCxEJny9ufBysALN033jQ3gF9.a3E1LML9nBSeSJ7NuYKDnc6qpzKSHj_m6ggOzqjm6MGhX98OQhdw.UosSkUWkuje458NLp5tUBKQMHimWi8MIQThqeocznaa;
+        HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=auth.docker.io;
+        Expires=Sun, 13 Dec 2026 17:16:06 GMT
+      strict-transport-security:
+      - max-age=31536000
+      x-ratelimit-limit:
+      - 3000, 3000;w=60
+      x-ratelimit-remaining:
+      - '2999'
+      x-ratelimit-reset:
+      - '54'
+      x-trace-id:
+      - bdb27364740221e265ad59a7445a6241
+      x-trace-sampled:
+      - 'true'
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - registry-1.docker.io
+      User-Agent:
+      - Python-urllib/3.12
+    method: HEAD
+    uri: https://registry-1.docker.io/v2/library/python/manifests/no-such-tag-published
+  response:
+    body:
+      string: ''
+    headers:
+      Connection:
+      - close
+      Content-Length:
+      - '115'
+      Content-Type:
+      - application/json
+      Date:
+      - Sun, 13 Dec 2026 16:46:06 GMT
+      docker-distribution-api-version:
+      - registry/2.0
+      docker-ratelimit-source:
+      - 135.237.130.235
+      ratelimit-limit:
+      - 100;w=3600
+      ratelimit-remaining:
+      - 96;w=3600
+      strict-transport-security:
+      - max-age=31536000
+      x-ratelimit-limit:
+      - 100;w=3600
+      x-ratelimit-remaining:
+      - 96;w=3600
+    status:
+      code: 404
+      message: Not Found
+version: 1

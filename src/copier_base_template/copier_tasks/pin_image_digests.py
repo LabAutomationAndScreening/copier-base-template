@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.request
 
 # Asking for a multi-platform index (OCI or Docker's older manifest list) makes the registry answer with the digest the
@@ -7,6 +8,11 @@ MULTI_PLATFORM_INDEX_MEDIA_TYPES = (
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.docker.distribution.manifest.list.v2+json",
 )
+
+
+class ImageTagNotFoundError(Exception):
+    def __init__(self, *, image: str, tag: str) -> None:
+        super().__init__(f"{image}:{tag} is not published")
 
 
 def resolve_index_digest(*, image: str, tag: str) -> str:
@@ -28,5 +34,8 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
             "Accept": ", ".join(MULTI_PLATFORM_INDEX_MEDIA_TYPES),
         },
     )
-    with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
-        return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD
+    try:
+        with urllib.request.urlopen(manifest_request) as manifest_response:  # noqa: S310 # https URLs on fixed registry hosts
+            return manifest_response.headers["Docker-Content-Digest"]  # pyrefly: ignore[no-any-return-explicit] # http.client types header values as Any; registries always send this header on a manifest HEAD
+    except urllib.error.HTTPError as error:
+        raise ImageTagNotFoundError(image=image, tag=tag) from error
