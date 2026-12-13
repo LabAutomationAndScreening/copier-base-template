@@ -144,6 +144,13 @@ def drop_unneeded_response_headers(response: dict[str, str | dict[str, Any]]) ->
         "Docker-RateLimit-Source",
         "X-GitHub-Request-Id",
         "X-GitHub-Edge-Region",
+        "X-MSEdge-Ref",
+        "X-Cache",
+        "X-Ms-Request-Id",
+        "X-Ms-Client-Request-Id",
+        "X-Ms-Correlation-Request-Id",
+        "X-Mcr-Env",
+        "X-Mcr-Privacy",
     )
     headers = response["headers"]
     assert isinstance(headers, dict), (
