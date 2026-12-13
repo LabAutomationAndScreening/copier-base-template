@@ -6,6 +6,8 @@ import pytest
 from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
 
+from ..vcrpy_fixtures import drop_unneeded_response_headers
+
 # Any published tag of any Docker Hub official image would do; the recorded cassette pins the index digest the
 # registry served for it when it was recorded.
 _ARBITRARY_DOCKER_HUB_OFFICIAL_IMAGE = "python"
@@ -31,9 +33,13 @@ def _without_registry_tokens(response: dict[str, Any]) -> dict[str, Any]:  # pyr
     return response
 
 
+def _as_recorded(response: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections hold different value types
+    return drop_unneeded_response_headers(_without_registry_tokens(response))
+
+
 @pytest.fixture
 def vcr_config() -> dict[str, Any]:  # pyrefly: ignore[explicit-any] # vcrpy's cassette options mix lists and callables
-    return {"filter_headers": ["authorization"], "before_record_response": _without_registry_tokens}
+    return {"filter_headers": ["authorization"], "before_record_response": _as_recorded}
 
 
 @pytest.mark.vcr

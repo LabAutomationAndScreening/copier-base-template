@@ -120,6 +120,26 @@ def _logging_body_matcher(r1: VCRRequest, r2: VCRRequest) -> None:
         raise AssertionError(f"Request body mismatch:\n{diff}") from err
 
 
+# Applied to every recording by pytest_recording_configure. A test module that passes its own before_record_response
+# through vcr_config replaces that default for its cassettes, so it should call this too.
+def drop_unneeded_response_headers(response: dict[str, str | dict[str, Any]]) -> dict[str, str | dict[str, Any]]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections (status/headers/body) hold different value types
+    headers_to_filter = (
+        "Transfer-Encoding",
+        "Date",
+        "Server",
+    )  # none of these headers in the response matter for unit testing, so might as well make the cassette files smaller
+    headers = response["headers"]
+    assert isinstance(headers, dict), (
+        f"Expected response['headers'] to be a dict, got {type(headers)} with value {headers}"
+    )
+    for header in headers_to_filter:
+        if header in headers:
+            del headers[header]
+        if header.lower() in headers:  # some headers are lowercased by the server in the response (e.g. Date, Server)
+            del headers[header.lower()]
+    return response
+
+
 def pytest_recording_configure(
     config: pytest.Config,  # noqa: ARG001 # the config argument MUST be present (even when unused) or pytest-recording throws an error
     vcr: VCR,
@@ -127,23 +147,4 @@ def pytest_recording_configure(
     vcr.register_matcher("logging_body", _logging_body_matcher)
     vcr.match_on += ("logging_body",)  # body is not included by default, but it seems relevant
 
-    def before_record_response(response: dict[str, str | dict[str, Any]]) -> dict[str, str | dict[str, Any]]:  # pyrefly: ignore[explicit-any] # vcrpy hands this callback a recorded response whose sections (status/headers/body) hold different value types
-        headers_to_filter = (
-            "Transfer-Encoding",
-            "Date",
-            "Server",
-        )  # none of these headers in the response matter for unit testing, so might as well make the cassette files smaller
-        headers = response["headers"]
-        assert isinstance(headers, dict), (
-            f"Expected response['headers'] to be a dict, got {type(headers)} with value {headers}"
-        )
-        for header in headers_to_filter:
-            if header in headers:
-                del headers[header]
-            if (
-                header.lower() in headers
-            ):  # some headers are lowercased by the server in the response (e.g. Date, Server)
-                del headers[header.lower()]
-        return response
-
-    vcr.before_record_response = before_record_response
+    vcr.before_record_response = drop_unneeded_response_headers
