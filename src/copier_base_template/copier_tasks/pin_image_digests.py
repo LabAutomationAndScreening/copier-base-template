@@ -25,6 +25,11 @@ class ImageNotFoundError(Exception):
         super().__init__(f"{image} doesn't exist, or isn't public")
 
 
+class UntaggedImageError(Exception):
+    def __init__(self, *, image: str) -> None:
+        super().__init__(f"{image} names no tag, so there is no digest to pin it to")
+
+
 @dataclass(frozen=True)
 class _Registry:
     api_host: str
@@ -48,6 +53,9 @@ def _registry_and_repository(image: str) -> tuple[_Registry, str]:
     for prefix, registry in _REGISTRIES_BY_IMAGE_PREFIX.items():
         if image.startswith(prefix):
             return registry, image.removeprefix(prefix)
+    # TODO: support Docker Hub images outside the official library (e.g. bitnami/redis). They get the library/ prefix
+    # too, so the registry refuses them and they fail as ImageNotFoundError, naming an image that does exist. Every
+    # Docker Hub image the templates render so far is an official one.
     return _DOCKER_HUB, f"library/{image}"
 
 
@@ -89,6 +97,8 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
 
 
 _FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE)
+_UNTAGGED_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+)$", re.MULTILINE)
+_STAGE_NAME = re.compile(r"^FROM \S+ AS (?P<stage>\S+)$", re.MULTILINE)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
@@ -97,7 +107,13 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         tag = from_line["tag"]
         return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
 
-    _ = dockerfile.write_text(_FROM_LINE.sub(pinned, dockerfile.read_text()))
+    content = dockerfile.read_text()
+    stage_names = {stage_line["stage"] for stage_line in _STAGE_NAME.finditer(content)}
+    for untagged_from_line in _UNTAGGED_FROM_LINE.finditer(content):
+        if untagged_from_line["image"] in stage_names:
+            continue
+        raise UntaggedImageError(image=untagged_from_line["image"])
+    _ = dockerfile.write_text(_FROM_LINE.sub(pinned, content))
 
 
 def _argument_parser() -> argparse.ArgumentParser:

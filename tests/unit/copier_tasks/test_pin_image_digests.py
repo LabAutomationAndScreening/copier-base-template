@@ -16,6 +16,7 @@ from pytest_mock import MockerFixture
 from copier_base_template.copier_tasks import pin_image_digests
 from copier_base_template.copier_tasks.pin_image_digests import ImageNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
+from copier_base_template.copier_tasks.pin_image_digests import UntaggedImageError
 from copier_base_template.copier_tasks.pin_image_digests import main
 from copier_base_template.copier_tasks.pin_image_digests import pin_images_in_dockerfile
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
@@ -211,6 +212,22 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == pinned_from_line
+
+    def test_When_a_from_line_names_an_image_without_a_tag__Then_an_error_names_the_image(self):
+        image = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}\n")
+
+        with pytest.raises(UntaggedImageError, match=image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+    def test_When_a_from_line_names_an_earlier_build_stage__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag} AS {stage}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
