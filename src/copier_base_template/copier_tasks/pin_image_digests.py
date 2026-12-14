@@ -130,6 +130,15 @@ _HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimit
 # Only RUN, COPY and ADD take heredocs, so an opening anywhere else (a comment, a LABEL's value) is plain text. A
 # <<WORD inside a quoted shell string on one of these lines is still read as an opening, since telling it apart would
 # mean parsing shell quoting; it then never closes, and the scan fails naming it rather than skipping the rest.
+# The templates' rendered Dockerfiles use none of the forms below, so they are left for when one does:
+# TODO: consider recognizing heredocs opened by ONBUILD RUN, ONBUILD COPY and ONBUILD ADD. Today their bodies are
+# checked as instructions, so a body line reading like an untagged FROM fails the scan.
+# TODO: consider tracking heredoc openings across backslash continuation lines (RUN \ followed by a line holding
+# <<EOF): BuildKit joins continued lines first, but this scan only looks for an opening on the line that starts with
+# RUN, COPY or ADD.
+# TODO: consider telling a quoted <<WORD apart from a real heredoc opening. A later line that matches its delimiter (a
+# real heredoc's closing line, or a comment such as #END) closes the false opening, and the FROM lines in between are
+# silently left unchecked and unpinned.
 _INSTRUCTION_TAKING_HEREDOCS = re.compile(r"^[ \t]*(?:RUN|COPY|ADD)[ \t]", re.IGNORECASE)
 
 
