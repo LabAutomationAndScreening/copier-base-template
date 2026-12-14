@@ -1,5 +1,5 @@
 # base image tags available at https://mcr.microsoft.com/v2/devcontainers/universal/tags/list
-# The digest must change with the tag; copier-base-template's src/copier_base_template/copier_tasks/pin_image_digests.py lookup IMAGE:TAG finds it
+# The digest must change with the tag; copier-base-template's `python3 src/copier_base_template/copier_tasks/pin_image_digests.py lookup IMAGE:TAG` finds it
 # added the platform flag to override any local settings since this image is only compatible with linux/amd64. since this image is only x64 compatible, suppressing the hadolint rule
 # hadolint ignore=DL3029
 FROM --platform=linux/amd64 mcr.microsoft.com/devcontainers/universal:6.1.15-noble@sha256:2e679271a5a75d6da7b7271cb90149099e13142da89dd2f7225b23cf36dcc9fb
