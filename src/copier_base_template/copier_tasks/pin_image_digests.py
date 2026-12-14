@@ -96,18 +96,22 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         return digest
 
 
-# A FROM line may be indented and may carry flags such as --platform=linux/amd64 before its image. Dockerfile keywords
-# are case-insensitive, so FROM and AS match in any case, and pinning keeps the line's own indentation and spelling.
+# A FROM line may be indented, may separate its tokens by any run of spaces and tabs, and may carry flags such as
+# --platform=linux/amd64 before its image. Dockerfile keywords are case-insensitive, so FROM and AS match in any case.
+# Pinning keeps the line's own indentation, separators and spelling.
 _FROM_LINE = re.compile(
-    r"^(?P<indentation>[ \t]*)(?P<keyword>FROM)(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$",
+    r"^(?P<indentation>[ \t]*)(?P<keyword>FROM)(?P<flags>(?:[ \t]+--\S+)*)(?P<separator>[ \t]+)"
+    r"(?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?:[ \t].*)?)$",
     re.MULTILINE | re.IGNORECASE,
 )
 _UNTAGGED_FROM_LINE = re.compile(
-    r"^[ \t]*FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)(?: AS \S+)?$", re.MULTILINE | re.IGNORECASE
+    r"^[ \t]*FROM(?:[ \t]+--\S+)*[ \t]+(?P<image>(?!--)[^\s:@]+)(?:[ \t]+AS[ \t]+\S+)?$", re.MULTILINE | re.IGNORECASE
 )
 # Docker's reserved name for an empty base image, which no registry serves, so it has no digest
 _EMPTY_BASE_IMAGE = "scratch"
-_STAGE_NAME = re.compile(r"^[ \t]*FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE | re.IGNORECASE)
+_STAGE_NAME = re.compile(
+    r"^[ \t]*FROM(?:[ \t]+--\S+)*[ \t]+\S+[ \t]+AS[ \t]+(?P<stage>\S+)$", re.MULTILINE | re.IGNORECASE
+)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
@@ -115,7 +119,10 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         image = from_line["image"]
         tag = from_line["tag"]
         digest = resolve_index_digest(image=image, tag=tag)
-        return f"{from_line['indentation']}{from_line['keyword']}{from_line['flags']} {image}:{tag}@{digest}{from_line['rest']}"
+        return (
+            f"{from_line['indentation']}{from_line['keyword']}{from_line['flags']}{from_line['separator']}"
+            f"{image}:{tag}@{digest}{from_line['rest']}"
+        )
 
     content = dockerfile.read_text()
     # TODO: skip heredoc bodies (such as COPY <<EOF ... EOF). A FROM line inside one is data, not an instruction, but the

@@ -88,6 +88,10 @@ def _random_indentation() -> str:
     return random.choice([" ", "\t"]) * random.randint(1, 4)
 
 
+def _random_separator_wider_than_one_space() -> str:
+    return random.choice(["  ", "\t", " \t", "   "])
+
+
 def _registry_lookup_answering_from(mocker: MockerFixture) -> dict[tuple[str, str], str]:
     """Replace the registry lookup with one that answers from the returned dict, keyed by (image, tag).
 
@@ -349,6 +353,39 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage.capitalize()}\n"
+
+    def test_When_a_from_line_separates_its_tokens_by_more_than_one_space__Then_the_image_is_pinned_and_the_separators_kept(
+        self,
+    ):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        first, second, third = (_random_separator_wider_than_one_space() for _ in range(3))
+        _ = self.dockerfile.write_text(f"FROM{first}{image}:{tag}{second}AS{third}{stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM{first}{image}:{tag}@{digest}{second}AS{third}{stage}\n"
+
+    def test_When_a_from_line_separating_its_tokens_by_more_than_one_space_names_an_image_without_a_tag__Then_an_error_names_the_image(
+        self,
+    ):
+        image = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM{_random_separator_wider_than_one_space()}{image}\n")
+
+        with pytest.raises(UntaggedImageError, match=image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+    def test_When_a_from_line_names_a_build_stage_declared_with_more_than_one_space_around_as__Then_it_is_left_as_it_is(
+        self,
+    ):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        before, after = _random_separator_wider_than_one_space(), _random_separator_wider_than_one_space()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag}{before}AS{after}{stage}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest}{before}AS{after}{stage}\nFROM {stage}\n"
 
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
