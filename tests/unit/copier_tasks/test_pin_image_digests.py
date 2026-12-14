@@ -417,6 +417,32 @@ class TestPinImagesInDockerfile:
 
         assert self.dockerfile.read_text() == f"FROM scratch\n{heredoc}FROM {image}:{tag}@{digest}\n"
 
+    @pytest.mark.parametrize(
+        "line_mentioning_a_heredoc_opening",
+        [
+            pytest.param("# Example delimiter: <<EOF", id="comment"),
+            pytest.param('LABEL usage="<<EOF"', id="instruction-that-takes-no-heredoc"),
+        ],
+    )
+    def test_When_a_line_that_cannot_open_a_heredoc_mentions_a_heredoc_opening__Then_the_from_line_after_it_is_pinned(
+        self, line_mentioning_a_heredoc_opening: str
+    ):
+        image, tag, digest = self._published_image_tag()
+        _ = self.dockerfile.write_text(f"{line_mentioning_a_heredoc_opening}\nFROM {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"{line_mentioning_a_heredoc_opening}\nFROM {image}:{tag}@{digest}\n"
+
+    def test_When_a_comment_mentions_a_heredoc_opening_before_a_from_line_naming_an_image_without_a_tag__Then_an_error_names_the_image(
+        self,
+    ):
+        image = self.faker.word()
+        _ = self.dockerfile.write_text(f"# Example delimiter: <<EOF\nFROM {image}\n")
+
+        with pytest.raises(UntaggedImageError, match=image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
         runtime_image, runtime_tag, runtime_digest = self._published_image_tag()

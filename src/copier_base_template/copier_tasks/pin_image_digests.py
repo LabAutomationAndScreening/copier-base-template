@@ -118,6 +118,10 @@ _STAGE_NAME = re.compile(
 # A heredoc opens with <<DELIMITER, <<"DELIMITER" or <<'DELIMITER' (<<- strips leading tabs from the lines before
 # comparing them with the delimiter), and its body runs until a line that is the delimiter alone.
 _HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimiter>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)")
+# Only RUN, COPY and ADD take heredocs, so an opening anywhere else (a comment, a LABEL's value) is plain text. A
+# <<WORD inside a quoted shell string on one of these lines is still read as an opening; telling it apart would mean
+# parsing shell quoting.
+_INSTRUCTION_TAKING_HEREDOCS = re.compile(r"^[ \t]*(?:RUN|COPY|ADD)[ \t]", re.IGNORECASE)
 
 
 def _instruction_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
@@ -137,7 +141,8 @@ def _instruction_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
                 _ = open_heredocs.pop(0)
             continue
         yield index, text
-        open_heredocs.extend(_HEREDOC_OPENING.finditer(text))
+        if _INSTRUCTION_TAKING_HEREDOCS.match(text) is not None:
+            open_heredocs.extend(_HEREDOC_OPENING.finditer(text))
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
