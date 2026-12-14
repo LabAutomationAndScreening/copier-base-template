@@ -111,11 +111,16 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         return f"FROM{from_line['flags']} {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
 
     content = dockerfile.read_text()
-    stage_names = {stage_line["stage"] for stage_line in _STAGE_NAME.finditer(content)}
-    for untagged_from_line in _UNTAGGED_FROM_LINE.finditer(content):
-        if untagged_from_line["image"] in stage_names:
-            continue
-        raise UntaggedImageError(image=untagged_from_line["image"])
+    # A stage name counts only on the FROM lines after the one declaring it, as Docker resolves it
+    earlier_stage_names: set[str] = set()
+    for line in content.splitlines():
+        untagged_from_line = _UNTAGGED_FROM_LINE.fullmatch(line)
+        if untagged_from_line is not None:
+            if untagged_from_line["image"] not in earlier_stage_names:
+                raise UntaggedImageError(image=untagged_from_line["image"])
+        stage_line = _STAGE_NAME.fullmatch(line)
+        if stage_line is not None:
+            earlier_stage_names.add(stage_line["stage"])
     _ = dockerfile.write_text(_FROM_LINE.sub(pinned, content))
 
 

@@ -241,6 +241,16 @@ class TestPinImagesInDockerfile:
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
+    def test_When_a_from_line_names_an_image_without_a_tag_that_a_later_line_declares_as_a_stage__Then_an_error_names_the_image(
+        self,
+    ):
+        untagged_image = self.faker.word()
+        later_image, later_tag, _ = self._published_image_tag()
+        _ = self.dockerfile.write_text(f"FROM {untagged_image}\nFROM {later_image}:{later_tag} AS {untagged_image}\n")
+
+        with pytest.raises(UntaggedImageError, match=untagged_image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
     def test_When_a_from_line_carries_a_flag__Then_the_image_is_pinned_and_the_flag_kept(self):
         image, tag, digest = self._published_image_tag()
         flag = _random_platform_flag()
