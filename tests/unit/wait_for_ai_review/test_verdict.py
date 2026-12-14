@@ -15,7 +15,7 @@ from wait_for_ai_review import ToRead
 from wait_for_ai_review import Verdict
 from wait_for_ai_review import compute_verdict
 
-_CHECK_RUNS_DIR = Path(__file__).parent / "check_runs"
+_CHECK_RUNS_DIR = Path(__file__).parent / "__recorded_responses__" / "check_runs"
 _CODERABBIT_LOGIN = "coderabbitai[bot]"
 _THREAD_TYPES = ("pulls/comments", "issues/comments", "pulls/reviews")
 _CONCLUSIONS_NEVER_RECORDED = ("action_required", "failure", "stale", "timed_out")
