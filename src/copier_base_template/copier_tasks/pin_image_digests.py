@@ -116,8 +116,9 @@ _STAGE_NAME = re.compile(
 
 
 # A heredoc opens with <<DELIMITER, <<"DELIMITER" or <<'DELIMITER' (<<- strips leading tabs from the lines before
-# comparing them with the delimiter), and its body runs until a line that is the delimiter alone.
-_HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimiter>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)")
+# comparing them with the delimiter), and its body runs until a line that is the delimiter alone. The delimiter is a
+# whole shell word, so it may hold punctuation such as the dot in file.txt.
+_HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimiter>[^\s\"'<>|&;]+)(?P=quote)")
 # Only RUN, COPY and ADD take heredocs, so an opening anywhere else (a comment, a LABEL's value) is plain text. A
 # <<WORD inside a quoted shell string on one of these lines is still read as an opening; telling it apart would mean
 # parsing shell quoting.
