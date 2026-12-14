@@ -118,18 +118,19 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         return f"{from_line['indentation']}{from_line['keyword']}{from_line['flags']} {image}:{tag}@{digest}{from_line['rest']}"
 
     content = dockerfile.read_text()
-    # A stage name counts only on the FROM lines after the one declaring it, as Docker resolves it
+    # A stage name counts only on the FROM lines after the one declaring it, and in any case (BuildKit lowercases both
+    # the declared name and the reference), as Docker resolves it
     earlier_stage_names: set[str] = set()
     for line in content.splitlines():
         untagged_from_line = _UNTAGGED_FROM_LINE.fullmatch(line)
         if untagged_from_line is not None:
             image = untagged_from_line["image"]
             if image != _EMPTY_BASE_IMAGE:
-                if image not in earlier_stage_names:
+                if image.lower() not in earlier_stage_names:
                     raise UntaggedImageError(image=image)
         stage_line = _STAGE_NAME.fullmatch(line)
         if stage_line is not None:
-            earlier_stage_names.add(stage_line["stage"])
+            earlier_stage_names.add(stage_line["stage"].lower())
     _ = dockerfile.write_text(_FROM_LINE.sub(pinned, content))
 
 

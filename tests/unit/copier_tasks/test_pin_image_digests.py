@@ -332,6 +332,24 @@ class TestPinImagesInDockerfile:
 
         assert self.dockerfile.read_text() == f"{indentation}FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
+    def test_When_a_from_line_names_in_lowercase_a_build_stage_declared_with_capitals__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag} AS {stage.capitalize()}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage.capitalize()}\nFROM {stage}\n"
+
+    def test_When_a_from_line_names_with_capitals_a_build_stage_declared_in_lowercase__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag} AS {stage}\nFROM {stage.capitalize()}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage.capitalize()}\n"
+
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
         runtime_image, runtime_tag, runtime_digest = self._published_image_tag()
