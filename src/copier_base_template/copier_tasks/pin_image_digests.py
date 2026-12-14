@@ -96,21 +96,26 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         return digest
 
 
-# A FROM line may carry flags such as --platform=linux/amd64 before its image.
+# A FROM line may carry flags such as --platform=linux/amd64 before its image. Dockerfile keywords are
+# case-insensitive, so FROM and AS match in any case, and pinning keeps the line's own spelling.
 _FROM_LINE = re.compile(
-    r"^FROM(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE
+    r"^(?P<keyword>FROM)(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$",
+    re.MULTILINE | re.IGNORECASE,
 )
-_UNTAGGED_FROM_LINE = re.compile(r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)(?: AS \S+)?$", re.MULTILINE)
+_UNTAGGED_FROM_LINE = re.compile(
+    r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)(?: AS \S+)?$", re.MULTILINE | re.IGNORECASE
+)
 # Docker's reserved name for an empty base image, which no registry serves, so it has no digest
 _EMPTY_BASE_IMAGE = "scratch"
-_STAGE_NAME = re.compile(r"^FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE)
+_STAGE_NAME = re.compile(r"^FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE | re.IGNORECASE)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     def pinned(from_line: re.Match[str]) -> str:
         image = from_line["image"]
         tag = from_line["tag"]
-        return f"FROM{from_line['flags']} {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
+        digest = resolve_index_digest(image=image, tag=tag)
+        return f"{from_line['keyword']}{from_line['flags']} {image}:{tag}@{digest}{from_line['rest']}"
 
     content = dockerfile.read_text()
     # A stage name counts only on the FROM lines after the one declaring it, as Docker resolves it

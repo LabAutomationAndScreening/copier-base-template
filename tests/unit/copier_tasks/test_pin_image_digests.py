@@ -278,6 +278,30 @@ class TestPinImagesInDockerfile:
 
         assert self.dockerfile.read_text() == f"FROM {flag} {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
+    def test_When_a_from_line_spells_its_keyword_in_lowercase__Then_the_image_is_pinned_and_the_spelling_kept(self):
+        image, tag, digest = self._published_image_tag()
+        _ = self.dockerfile.write_text(f"from {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"from {image}:{tag}@{digest}\n"
+
+    def test_When_a_from_line_names_a_build_stage_declared_with_a_lowercase_as__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag} as {stage}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} as {stage}\nFROM {stage}\n"
+
+    def test_When_a_lowercase_from_line_names_an_image_without_a_tag__Then_an_error_names_the_image(self):
+        image = self.faker.word()
+        _ = self.dockerfile.write_text(f"from {image}\n")
+
+        with pytest.raises(UntaggedImageError, match=image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
         runtime_image, runtime_tag, runtime_digest = self._published_image_tag()
