@@ -3,6 +3,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -114,6 +115,31 @@ _STAGE_NAME = re.compile(
 )
 
 
+# A heredoc opens with <<DELIMITER, <<"DELIMITER" or <<'DELIMITER' (<<- strips leading tabs from the lines before
+# comparing them with the delimiter), and its body runs until a line that is the delimiter alone.
+_HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimiter>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)")
+
+
+def _instruction_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
+    """Yield the index and text (without its line ending) of each line outside heredoc bodies.
+
+    A heredoc's body is data handed to its instruction, such as a file COPY writes, so a line in it that reads like a
+    FROM instruction must be neither checked nor pinned. A line opening several heredocs opens their bodies in order.
+    """
+    open_heredocs: list[re.Match[str]] = []
+    for index, line in enumerate(lines):
+        text = line.rstrip("\r\n")
+        if len(open_heredocs) > 0:
+            candidate_closing = text
+            if open_heredocs[0]["strip_tabs"] == "-":
+                candidate_closing = text.lstrip("\t")
+            if candidate_closing == open_heredocs[0]["delimiter"]:
+                _ = open_heredocs.pop(0)
+            continue
+        yield index, text
+        open_heredocs.extend(_HEREDOC_OPENING.finditer(text))
+
+
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     def pinned(from_line: re.Match[str]) -> str:
         image = from_line["image"]
@@ -124,14 +150,12 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
             f"{image}:{tag}@{digest}{from_line['rest']}"
         )
 
-    content = dockerfile.read_text()
-    # TODO: skip heredoc bodies (such as COPY <<EOF ... EOF). A FROM line inside one is data, not an instruction, but the
-    # check below and the pinning substitution both treat it as one, so it can raise UntaggedImageError or rewrite the
-    # heredoc's text. None of the templates' Dockerfiles use heredocs yet.
+    lines = dockerfile.read_text().splitlines(keepends=True)
+    instruction_lines = list(_instruction_lines(lines))
     # A stage name counts only on the FROM lines after the one declaring it, and in any case (BuildKit lowercases both
     # the declared name and the reference), as Docker resolves it
     earlier_stage_names: set[str] = set()
-    for line in content.splitlines():
+    for _, line in instruction_lines:
         untagged_from_line = _UNTAGGED_FROM_LINE.fullmatch(line)
         if untagged_from_line is not None:
             image = untagged_from_line["image"]
@@ -141,7 +165,11 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         stage_line = _STAGE_NAME.fullmatch(line)
         if stage_line is not None:
             earlier_stage_names.add(stage_line["stage"].lower())
-    _ = dockerfile.write_text(_FROM_LINE.sub(pinned, content))
+    for index, line in instruction_lines:
+        from_line = _FROM_LINE.fullmatch(line)
+        if from_line is not None:
+            lines[index] = pinned(from_line) + lines[index][len(line) :]
+    _ = dockerfile.write_text("".join(lines))
 
 
 def _argument_parser() -> argparse.ArgumentParser:

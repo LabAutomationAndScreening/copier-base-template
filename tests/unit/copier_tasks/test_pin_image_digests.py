@@ -387,6 +387,36 @@ class TestPinImagesInDockerfile:
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest}{before}AS{after}{stage}\nFROM {stage}\n"
 
+    def test_When_a_heredoc_body_holds_a_line_reading_like_an_untagged_from__Then_the_dockerfile_is_left_as_it_is(self):
+        dockerfile_text = f"FROM scratch\nCOPY <<EOF /query.sql\nSELECT *\n  from {self.faker.word()}\nEOF\n"
+        _ = self.dockerfile.write_text(dockerfile_text)
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == dockerfile_text
+
+    @pytest.mark.parametrize(
+        ("opening", "closing"),
+        [
+            pytest.param("<<EOF", "EOF", id="plain"),
+            pytest.param('<<"EOF"', "EOF", id="double-quoted-delimiter"),
+            pytest.param("<<'EOF'", "EOF", id="single-quoted-delimiter"),
+            pytest.param("<<-EOF", "\tEOF", id="dash-strips-tabs-before-the-closing-delimiter"),
+        ],
+    )
+    def test_When_a_heredoc_body_holds_a_tagged_from_line__Then_the_body_is_left_as_it_is_and_the_from_line_after_it_is_pinned(
+        self, opening: str, closing: str
+    ):
+        payload_image = self.faker.word()
+        payload_tag = self.faker.numerify("#.##.#")
+        image, tag, digest = self._published_image_tag()
+        heredoc = f"RUN cat > /notes.txt {opening}\nFROM {payload_image}:{payload_tag}\n{closing}\n"
+        _ = self.dockerfile.write_text(f"FROM scratch\n{heredoc}FROM {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM scratch\n{heredoc}FROM {image}:{tag}@{digest}\n"
+
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
         runtime_image, runtime_tag, runtime_digest = self._published_image_tag()
