@@ -118,6 +118,9 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
         return f"{from_line['indentation']}{from_line['keyword']}{from_line['flags']} {image}:{tag}@{digest}{from_line['rest']}"
 
     content = dockerfile.read_text()
+    # TODO: skip heredoc bodies (such as COPY <<EOF ... EOF). A FROM line inside one is data, not an instruction, but the
+    # check below and the pinning substitution both treat it as one, so it can raise UntaggedImageError or rewrite the
+    # heredoc's text. None of the templates' Dockerfiles use heredocs yet.
     # A stage name counts only on the FROM lines after the one declaring it, and in any case (BuildKit lowercases both
     # the declared name and the reference), as Docker resolves it
     earlier_stage_names: set[str] = set()
