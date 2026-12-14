@@ -101,6 +101,8 @@ _FROM_LINE = re.compile(
     r"^FROM(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE
 )
 _UNTAGGED_FROM_LINE = re.compile(r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)(?: AS \S+)?$", re.MULTILINE)
+# Docker's reserved name for an empty base image, which no registry serves, so it has no digest
+_EMPTY_BASE_IMAGE = "scratch"
 _STAGE_NAME = re.compile(r"^FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE)
 
 
@@ -116,8 +118,10 @@ def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     for line in content.splitlines():
         untagged_from_line = _UNTAGGED_FROM_LINE.fullmatch(line)
         if untagged_from_line is not None:
-            if untagged_from_line["image"] not in earlier_stage_names:
-                raise UntaggedImageError(image=untagged_from_line["image"])
+            image = untagged_from_line["image"]
+            if image != _EMPTY_BASE_IMAGE:
+                if image not in earlier_stage_names:
+                    raise UntaggedImageError(image=image)
         stage_line = _STAGE_NAME.fullmatch(line)
         if stage_line is not None:
             earlier_stage_names.add(stage_line["stage"])

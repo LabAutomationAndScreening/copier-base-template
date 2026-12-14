@@ -251,6 +251,14 @@ class TestPinImagesInDockerfile:
         with pytest.raises(UntaggedImageError, match=untagged_image):
             pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
+    def test_When_a_from_line_starts_from_scratch__Then_it_is_left_as_it_is_and_the_other_images_are_pinned(self):
+        image, tag, digest = self._published_image_tag()
+        _ = self.dockerfile.write_text(f"FROM {image}:{tag}\nFROM scratch\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest}\nFROM scratch\n"
+
     def test_When_a_from_line_carries_a_flag__Then_the_image_is_pinned_and_the_flag_kept(self):
         image, tag, digest = self._published_image_tag()
         flag = _random_platform_flag()
