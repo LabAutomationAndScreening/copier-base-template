@@ -1,0 +1,37 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - mcr.microsoft.com
+    method: HEAD
+    uri: https://mcr.microsoft.com/v2/devcontainers/universal/manifests/6.1.15-noble
+  response:
+    body:
+      string: ''
+    headers:
+      Access-Control-Expose-Headers:
+      - Docker-Content-Digest
+      - WWW-Authenticate
+      - Link
+      - X-Ms-Correlation-Request-Id
+      Content-Length:
+      - '856'
+      Content-Type:
+      - application/vnd.oci.image.index.v1+json
+      Docker-Content-Digest:
+      - sha256:2e679271a5a75d6da7b7271cb90149099e13142da89dd2f7225b23cf36dcc9fb
+      Docker-Distribution-Api-Version:
+      - registry/2.0
+      ETag:
+      - '"sha256:2e679271a5a75d6da7b7271cb90149099e13142da89dd2f7225b23cf36dcc9fb"'
+      X-Content-Type-Options:
+      - nosniff
+    status:
+      code: 200
+      message: OK
+version: 1

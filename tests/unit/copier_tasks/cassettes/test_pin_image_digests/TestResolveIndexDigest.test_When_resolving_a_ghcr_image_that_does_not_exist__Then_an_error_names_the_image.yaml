@@ -1,0 +1,25 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - ghcr.io
+    method: GET
+    uri: https://ghcr.io/token?scope=repository:no-such-org-published/no-such-image-published:pull
+  response:
+    body:
+      string: '{"errors": [{"code": "DENIED", "message": "requested access to the
+        resource is denied"}]}'
+    headers:
+      Content-Length:
+      - '86'
+      Content-Type:
+      - application/json
+      docker-distribution-api-version:
+      - registry/2.0
+    status:
+      code: 403
+      message: Forbidden
+version: 1

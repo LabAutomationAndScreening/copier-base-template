@@ -1,0 +1,47 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - auth.docker.io
+    method: GET
+    uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/no-such-image-published:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
+        "anonymous-pull-token-removed-from-recording"}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - registry-1.docker.io
+    method: HEAD
+    uri: https://registry-1.docker.io/v2/library/no-such-image-published/manifests/3.13.18-slim-trixie
+  response:
+    body:
+      string: ''
+    headers:
+      Content-Length:
+      - '174'
+      Content-Type:
+      - application/json
+      docker-distribution-api-version:
+      - registry/2.0
+      www-authenticate:
+      - Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/no-such-image-published:pull",error="insufficient_scope"
+    status:
+      code: 401
+      message: Unauthorized
+version: 1
