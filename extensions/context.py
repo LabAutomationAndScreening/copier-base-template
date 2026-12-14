@@ -155,8 +155,13 @@ class ContextUpdater(ContextHook):
         context["vacuum_openapi_version"] = "0.42.3"
         #######
         context["debian_release_name"] = "trixie"
-        context["alpine_image_version"] = "3.23"
-        context["nginx_image_version"] = "1.30.1"
+        context["alpine_image_version"] = "3.24"
+        context["nginx_image_version"] = "1.30.9"
+        # Digests of ghcr.io/astral-sh/uv:{uv_version} and nginx:{nginx_image_version}-alpine{alpine_image_version}-slim.
+        # A reference naming both a tag and a digest pulls by the digest alone, so whenever one of those versions changes,
+        # look its digest up again: src/copier_base_template/copier_tasks/pin_image_digests.py lookup IMAGE:TAG
+        context["uv_image_digest"] = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
+        context["nginx_image_digest"] = "sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682"
         #######
         context["kiota_cli_version"] = (
             "1.32.4"  # this is also in tests/unit/openapi/test_openapi_schema_simplifier.py and should be kept in sync with that

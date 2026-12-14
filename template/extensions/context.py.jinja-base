@@ -136,6 +136,8 @@ class ContextUpdater(ContextHook):
         context["debian_release_name"] = "{{ debian_release_name }}"
         context["alpine_image_version"] = "{{ alpine_image_version }}"
         context["nginx_image_version"] = "{{ nginx_image_version }}"
+        context["uv_image_digest"] = "{{ uv_image_digest }}"
+        context["nginx_image_digest"] = "{{ nginx_image_digest }}"
 
         context["beads_version"] = "{{ beads_version }}"
         context["dolt_image_version"] = "{{ dolt_image_version }}"
