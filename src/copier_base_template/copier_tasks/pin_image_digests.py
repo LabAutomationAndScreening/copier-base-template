@@ -100,7 +100,7 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
 _FROM_LINE = re.compile(
     r"^FROM(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE
 )
-_UNTAGGED_FROM_LINE = re.compile(r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)$", re.MULTILINE)
+_UNTAGGED_FROM_LINE = re.compile(r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)(?: AS \S+)?$", re.MULTILINE)
 _STAGE_NAME = re.compile(r"^FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE)
 
 
