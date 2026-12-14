@@ -84,6 +84,10 @@ def _random_platform_flag() -> str:
     return f"--platform=linux/{random.choice(['amd64', 'arm64'])}"
 
 
+def _random_indentation() -> str:
+    return random.choice([" ", "\t"]) * random.randint(1, 4)
+
+
 def _registry_lookup_answering_from(mocker: MockerFixture) -> dict[tuple[str, str], str]:
     """Replace the registry lookup with one that answers from the returned dict, keyed by (image, tag).
 
@@ -301,6 +305,32 @@ class TestPinImagesInDockerfile:
 
         with pytest.raises(UntaggedImageError, match=image):
             pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+    def test_When_a_from_line_is_indented__Then_the_image_is_pinned_and_the_indentation_kept(self):
+        image, tag, digest = self._published_image_tag()
+        indentation = _random_indentation()
+        _ = self.dockerfile.write_text(f"{indentation}FROM {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"{indentation}FROM {image}:{tag}@{digest}\n"
+
+    def test_When_an_indented_from_line_names_an_image_without_a_tag__Then_an_error_names_the_image(self):
+        image = self.faker.word()
+        _ = self.dockerfile.write_text(f"{_random_indentation()}FROM {image}\n")
+
+        with pytest.raises(UntaggedImageError, match=image):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+    def test_When_a_from_line_names_a_build_stage_declared_on_an_indented_line__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        indentation = _random_indentation()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"{indentation}FROM {image}:{tag} AS {stage}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"{indentation}FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
