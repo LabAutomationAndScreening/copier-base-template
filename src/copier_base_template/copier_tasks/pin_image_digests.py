@@ -125,11 +125,6 @@ def _argument_parser() -> argparse.ArgumentParser:
         "pin", help="Pin each FROM line's image tag in a Dockerfile that doesn't pin a digest yet."
     )
     _ = pin.add_argument("--dockerfile", required=True)
-    _ = pin.add_argument(
-        "--missing-file-ok",
-        action="store_true",
-        help="Succeed without changing anything when the Dockerfile doesn't exist.",
-    )
     lookup = commands.add_parser(
         "lookup", help="Print IMAGE:TAG pinned to its digest, for a template's own image references."
     )
@@ -146,10 +141,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     dockerfile = Path(args.dockerfile)
     if not dockerfile.exists():
-        if not args.missing_file_ok:
-            parser.error(f"{dockerfile} not found; pass --missing-file-ok if it may legitimately be absent")
-        print(f"{dockerfile} not found; nothing to pin.")  # noqa: T201 # copier task output must reach the user
-        return
+        parser.error(f"{dockerfile} not found")
     pin_images_in_dockerfile(dockerfile=dockerfile)
 
 

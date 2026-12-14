@@ -278,15 +278,6 @@ class TestMain:
         assert raised.value.code != 0
         assert str(missing_dockerfile) in capsys.readouterr().err
 
-    def test_Given_missing_files_are_allowed__When_pinning_a_dockerfile_that_does_not_exist__Then_it_succeeds_without_creating_it(
-        self,
-    ):
-        missing_dockerfile = self.tmp_path / "Dockerfile"
-
-        main(["pin", "--dockerfile", str(missing_dockerfile), "--missing-file-ok"])
-
-        assert not missing_dockerfile.exists()
-
     def test_When_looking_up_an_image_tag__Then_the_reference_pinned_to_its_digest_is_printed(
         self, capsys: pytest.CaptureFixture[str]
     ):
