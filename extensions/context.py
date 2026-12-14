@@ -167,7 +167,9 @@ class ContextUpdater(ContextHook):
             "1.32.4"  # this is also in tests/unit/openapi/test_openapi_schema_simplifier.py and should be kept in sync with that
         )
         # These also in the tests/data.yml files in this repository and in copier.yaml
-        context["py312_version"] = "3.12.7"  # ReadTheDocs does not yet support 3.12.8
+        # A project that builds its docs on ReadTheDocs needs python_version at or below the patch ReadTheDocs maps the minor
+        # version to (it can't be pinned), since requires-python is >= python_version
+        context["py312_version"] = "3.12.7"
         context["py313_version"] = "3.13.9"
         context["py314_version"] = "3.14.0"
         #######
