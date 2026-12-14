@@ -96,16 +96,19 @@ def resolve_index_digest(*, image: str, tag: str) -> str:
         return digest
 
 
-_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE)
-_UNTAGGED_FROM_LINE = re.compile(r"^FROM (?P<image>[^\s:@]+)$", re.MULTILINE)
-_STAGE_NAME = re.compile(r"^FROM \S+ AS (?P<stage>\S+)$", re.MULTILINE)
+# A FROM line may carry flags such as --platform=linux/amd64 before its image.
+_FROM_LINE = re.compile(
+    r"^FROM(?P<flags>(?: --\S+)*) (?P<image>(?!--)[^\s:@]+):(?P<tag>[^\s@]+)(?P<rest>(?: .*)?)$", re.MULTILINE
+)
+_UNTAGGED_FROM_LINE = re.compile(r"^FROM(?: --\S+)* (?P<image>(?!--)[^\s:@]+)$", re.MULTILINE)
+_STAGE_NAME = re.compile(r"^FROM(?: --\S+)* \S+ AS (?P<stage>\S+)$", re.MULTILINE)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:
     def pinned(from_line: re.Match[str]) -> str:
         image = from_line["image"]
         tag = from_line["tag"]
-        return f"FROM {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
+        return f"FROM{from_line['flags']} {image}:{tag}@{resolve_index_digest(image=image, tag=tag)}{from_line['rest']}"
 
     content = dockerfile.read_text()
     stage_names = {stage_line["stage"] for stage_line in _STAGE_NAME.finditer(content)}

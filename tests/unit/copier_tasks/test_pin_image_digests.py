@@ -80,6 +80,10 @@ def _random_digest() -> str:
     return f"sha256:{secrets.token_hex(32)}"
 
 
+def _random_platform_flag() -> str:
+    return f"--platform=linux/{random.choice(['amd64', 'arm64'])}"
+
+
 def _registry_lookup_answering_from(mocker: MockerFixture) -> dict[tuple[str, str], str]:
     """Replace the registry lookup with one that answers from the returned dict, keyed by (image, tag).
 
@@ -228,6 +232,25 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == f"FROM {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
+
+    def test_When_a_from_line_carries_a_flag__Then_the_image_is_pinned_and_the_flag_kept(self):
+        image, tag, digest = self._published_image_tag()
+        flag = _random_platform_flag()
+        _ = self.dockerfile.write_text(f"FROM {flag} {image}:{tag}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {flag} {image}:{tag}@{digest}\n"
+
+    def test_When_a_from_line_names_a_build_stage_declared_on_a_line_carrying_a_flag__Then_it_is_left_as_it_is(self):
+        image, tag, digest = self._published_image_tag()
+        flag = _random_platform_flag()
+        stage = self.faker.word()
+        _ = self.dockerfile.write_text(f"FROM {flag} {image}:{tag} AS {stage}\nFROM {stage}\n")
+
+        pin_images_in_dockerfile(dockerfile=self.dockerfile)
+
+        assert self.dockerfile.read_text() == f"FROM {flag} {image}:{tag}@{digest} AS {stage}\nFROM {stage}\n"
 
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
