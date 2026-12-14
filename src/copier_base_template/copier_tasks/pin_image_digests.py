@@ -31,6 +31,14 @@ class UntaggedImageError(Exception):
         super().__init__(f"{image} names no tag, so there is no digest to pin it to")
 
 
+class UnterminatedHeredocError(Exception):
+    def __init__(self, *, delimiter: str, line_number: int) -> None:
+        super().__init__(
+            f"the heredoc <<{delimiter} opened on line {line_number} never closes, so the lines after it can't be told "
+            f"apart from its body; if <<{delimiter} there is quoted text rather than a heredoc, write it another way"
+        )
+
+
 @dataclass(frozen=True)
 class _Registry:
     api_host: str
@@ -120,8 +128,8 @@ _STAGE_NAME = re.compile(
 # whole shell word, so it may hold punctuation such as the dot in file.txt.
 _HEREDOC_OPENING = re.compile(r"<<(?P<strip_tabs>-?)(?P<quote>[\"']?)(?P<delimiter>[^\s\"'<>|&;]+)(?P=quote)")
 # Only RUN, COPY and ADD take heredocs, so an opening anywhere else (a comment, a LABEL's value) is plain text. A
-# <<WORD inside a quoted shell string on one of these lines is still read as an opening; telling it apart would mean
-# parsing shell quoting.
+# <<WORD inside a quoted shell string on one of these lines is still read as an opening, since telling it apart would
+# mean parsing shell quoting; it then never closes, and the scan fails naming it rather than skipping the rest.
 _INSTRUCTION_TAKING_HEREDOCS = re.compile(r"^[ \t]*(?:RUN|COPY|ADD)[ \t]", re.IGNORECASE)
 
 
@@ -130,20 +138,27 @@ def _instruction_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
 
     A heredoc's body is data handed to its instruction, such as a file COPY writes, so a line in it that reads like a
     FROM instruction must be neither checked nor pinned. A line opening several heredocs opens their bodies in order.
+    A heredoc still open at the end of the file raises UnterminatedHeredocError instead of silently hiding every line
+    after its opening: that is how text the scanner misreads as an opening, such as <<EOF inside a quoted string, shows
+    up.
     """
-    open_heredocs: list[re.Match[str]] = []
+    open_heredocs: list[tuple[re.Match[str], int]] = []
     for index, line in enumerate(lines):
         text = line.rstrip("\r\n")
         if len(open_heredocs) > 0:
+            opening, _ = open_heredocs[0]
             candidate_closing = text
-            if open_heredocs[0]["strip_tabs"] == "-":
+            if opening["strip_tabs"] == "-":
                 candidate_closing = text.lstrip("\t")
-            if candidate_closing == open_heredocs[0]["delimiter"]:
+            if candidate_closing == opening["delimiter"]:
                 _ = open_heredocs.pop(0)
             continue
         yield index, text
         if _INSTRUCTION_TAKING_HEREDOCS.match(text) is not None:
-            open_heredocs.extend(_HEREDOC_OPENING.finditer(text))
+            open_heredocs.extend((opening, index + 1) for opening in _HEREDOC_OPENING.finditer(text))
+    if len(open_heredocs) > 0:
+        opening, line_number = open_heredocs[0]
+        raise UnterminatedHeredocError(delimiter=opening["delimiter"], line_number=line_number)
 
 
 def pin_images_in_dockerfile(*, dockerfile: Path) -> None:

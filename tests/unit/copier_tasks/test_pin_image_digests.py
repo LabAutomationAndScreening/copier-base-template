@@ -17,6 +17,7 @@ from copier_base_template.copier_tasks import pin_image_digests
 from copier_base_template.copier_tasks.pin_image_digests import ImageNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import ImageTagNotFoundError
 from copier_base_template.copier_tasks.pin_image_digests import UntaggedImageError
+from copier_base_template.copier_tasks.pin_image_digests import UnterminatedHeredocError
 from copier_base_template.copier_tasks.pin_image_digests import main
 from copier_base_template.copier_tasks.pin_image_digests import pin_images_in_dockerfile
 from copier_base_template.copier_tasks.pin_image_digests import resolve_index_digest
@@ -453,6 +454,20 @@ class TestPinImagesInDockerfile:
         pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
         assert self.dockerfile.read_text() == f"FROM scratch\n{heredoc}FROM {image}:{tag}@{digest}\n"
+
+    def test_When_a_run_line_quotes_text_reading_like_a_heredoc_opening_that_never_closes__Then_an_error_names_the_delimiter_and_its_line(
+        self,
+    ):
+        delimiter = self.faker.word().upper()
+        image, tag, _ = self._published_image_tag()
+        lines_before_the_opening = ["FROM scratch", "WORKDIR /app"]
+        opening_line_number = len(lines_before_the_opening) + 1
+        _ = self.dockerfile.write_text(
+            "\n".join([*lines_before_the_opening, f'RUN echo "<<{delimiter}"', f"FROM {image}:{tag}"]) + "\n"
+        )
+
+        with pytest.raises(UnterminatedHeredocError, match=rf"<<{delimiter}\b.*\bline {opening_line_number}\b"):
+            pin_images_in_dockerfile(dockerfile=self.dockerfile)
 
     def test_When_a_dockerfile_has_several_from_lines__Then_each_image_is_pinned(self):
         builder_image, builder_tag, builder_digest = self._published_image_tag()
