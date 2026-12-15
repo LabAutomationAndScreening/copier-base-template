@@ -289,6 +289,71 @@ def review_threads(*, owner: str, repo: str, pr_number: int) -> list[ReviewThrea
         after = page["pageInfo"]["endCursor"]
 
 
+# The current user's reaction that marks a review's own body as read, with nothing in it to answer. Not eyes or rocket:
+# CodeRabbit uses those on replies, to say that an answer is coming or that none is.
+REVIEW_READ_REACTION = "THUMBS_UP"
+
+# REST has no reactions endpoint for reviews, and says when one was submitted but not when it was last changed
+_REVIEW_STATES_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviews(first: 100, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          url
+          updatedAt
+          reactionGroups {
+            content
+            viewerHasReacted
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+@dataclass(frozen=True)
+class ReviewState:
+    """What only GraphQL tells about a PR's review.
+
+    `marked_read` is whether the current user put REVIEW_READ_REACTION on it. Anyone else's reaction doesn't count: it
+    says nothing about whether the current user has read the review.
+    """
+
+    updated_at: str
+    marked_read: bool
+
+
+def _marked_read(reaction_groups: list[dict[str, Any]]) -> bool:
+    for group in reaction_groups:
+        if group["content"] == REVIEW_READ_REACTION:
+            return group["viewerHasReacted"]
+    return False
+
+
+def review_states_by_url(*, owner: str, repo: str, pr_number: int) -> dict[str, ReviewState]:
+    states: dict[str, ReviewState] = {}
+    after: str | None = None
+    while True:
+        variables: dict[str, str | int] = {"owner": owner, "repo": repo, "number": pr_number}
+        if after is not None:
+            variables["after"] = after
+        page = gh_graphql(_REVIEW_STATES_QUERY, variables)["repository"]["pullRequest"]["reviews"]
+        for review in page["nodes"]:
+            states[review["url"]] = ReviewState(
+                updated_at=review["updatedAt"], marked_read=_marked_read(review["reactionGroups"])
+            )
+        if not page["pageInfo"]["hasNextPage"]:
+            return states
+        after = page["pageInfo"]["endCursor"]
+
+
 @dataclass(frozen=True)
 class PrArguments:
     args: argparse.Namespace

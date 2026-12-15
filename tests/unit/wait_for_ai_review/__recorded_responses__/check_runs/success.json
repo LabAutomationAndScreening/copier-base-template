@@ -1,0 +1,90 @@
+{
+  "total_count": 1,
+  "check_runs": [
+    {
+      "id": 146582851893,
+      "name": "CodeRabbit",
+      "node_id": "CR_kwDONd82Rs8AAAAiIQTRNQ",
+      "head_sha": "09e7b6921172cc43450f2941d349131e980e4566",
+      "external_id": "coderabbit-review-progress-v1:a43585a03772905f857da1d9e703552fa270d4ae8e5a8b3126541dbccf20c460",
+      "url": "https://api.github.com/repos/LabAutomationAndScreening/copier-base-template/check-runs/146582851893",
+      "html_url": "https://github.com/LabAutomationAndScreening/copier-base-template/runs/146582851893",
+      "details_url": "https://app.coderabbit.ai/change-stack/LabAutomationAndScreening/copier-base-template/pull/322?scope=REDACTED",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-07T11:00:09Z",
+      "completed_at": "2026-12-07T11:07:57Z",
+      "output": {
+        "title": "Finished",
+        "summary": "Result: Success - Review completed\nRun ID: `f2a98ab2-5d62-48fc-9461-b25339dacf98`\nCodeRabbit Review: [Open CodeRabbit Review](https://app.coderabbit.ai/change-stack/LabAutomationAndScreening/copier-base-template/pull/322?scope=REDACTED)\n\n| Step | Status | Time |\n| --- | --- | --- |\n| Prepare review scope | Completed | 10s 492ms |\n| Prepare repository workspace | Completed | 290ms |\n| Run analysis checks | Completed | 36s 187ms |\n| Generate review feedback | Completed | 6m 59s 194ms |\n| Publish review results | Completed | 12s 81ms |\n| Time taken | | 7m 58s 492ms |\n| Recorded elapsed | | 8m 2s 475ms |\n\nRecorded elapsed is measured from the earliest recorded dispatch or receipt of this review request until this status was prepared. It includes earlier attempts and waits, but excludes time before that point and delivery of this update.",
+        "text": null,
+        "annotations_count": 0,
+        "annotations_url": "https://api.github.com/repos/LabAutomationAndScreening/copier-base-template/check-runs/146582851893/annotations"
+      },
+      "check_suite": { "id": 129230580354 },
+      "app": {
+        "id": 347564,
+        "client_id": "Iv1.6aaafe4fe882736b",
+        "slug": "coderabbitai",
+        "node_id": "A_kwHOB96YWc4ABU2s",
+        "owner": {
+          "login": "coderabbitai",
+          "id": 132028505,
+          "node_id": "O_kgDOB96YWQ",
+          "avatar_url": "https://avatars.githubusercontent.com/u/132028505?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/coderabbitai",
+          "html_url": "https://github.com/coderabbitai",
+          "followers_url": "https://api.github.com/users/coderabbitai/followers",
+          "following_url": "https://api.github.com/users/coderabbitai/following{/other_user}",
+          "gists_url": "https://api.github.com/users/coderabbitai/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/coderabbitai/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/coderabbitai/subscriptions",
+          "organizations_url": "https://api.github.com/users/coderabbitai/orgs",
+          "repos_url": "https://api.github.com/users/coderabbitai/repos",
+          "events_url": "https://api.github.com/users/coderabbitai/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/coderabbitai/received_events",
+          "type": "Organization",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "name": "coderabbitai",
+        "description": "# Transforming Code Reviews with AI\r\n\r\n## Features\r\n\r\n**Automated Reviews**: Continuous reviews of the pull requests including incremental commits. \r\n\r\n**Summarization**: Generates high-level summary and a technical walkthrough of the PR changes. \r\n\r\n**Line-by-line review**: Provides line-by-line suggestions committable with one click.\r\n\r\n**Codebase verification**:  Verifies the impact on the overall codebase and identifies missing changes.\r\n\r\n**Insights into your code**:  Ask any questions on your codebase within the pull request \r\n\r\n**Chat about your code** : Chat with the bot around your code. The more you chat, the smarter it gets.\r\n\r\n**Issue Validation**:  Validates the PR against the linked issues and identifies other related issues \r\n\r\n\r\n\r\n",
+        "external_url": "https://coderabbit.ai?utm_source=cr_app&utm_medium=github",
+        "html_url": "https://github.com/apps/coderabbitai",
+        "created_at": "2023-06-14T15:47:27Z",
+        "updated_at": "2026-11-01T03:09:41Z",
+        "permissions": {
+          "actions": "read",
+          "checks": "write",
+          "contents": "write",
+          "discussions": "read",
+          "issues": "write",
+          "members": "read",
+          "merge_queues": "read",
+          "metadata": "read",
+          "pull_requests": "write",
+          "statuses": "write",
+          "workflows": "write"
+        },
+        "events": [
+          "check_run",
+          "issues",
+          "issue_comment",
+          "label",
+          "membership",
+          "merge_group",
+          "organization",
+          "pull_request",
+          "pull_request_review",
+          "pull_request_review_comment",
+          "pull_request_review_thread",
+          "release",
+          "repository",
+          "team"
+        ]
+      },
+      "pull_requests": []
+    }
+  ]
+}

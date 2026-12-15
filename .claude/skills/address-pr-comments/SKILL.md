@@ -29,7 +29,7 @@ Work through a PR's review comments: make code changes, answer questions, or dis
 ### Another repo's checkout
 
 With `--checkout <path>` (e.g. `/address-pr-comments 42 --checkout /abs/path/to/clone`), the PR belongs to the repo checked out at that path, typically a template repo another skill cloned. Stay in the current repo and run every script from here by the paths below, since the checkout may carry an older copy of these skills or none. Then:
-- Pass `--checkout <path>` to every script below that runs in this skill, and to pr-comments' Read and Post commands. `repo_root` (Step 1) is then the checkout, so paths shown to the user and `<reply_file>` are in it.
+- Pass `--checkout <path>` to every script below that runs in this skill, and to pr-comments' Read, Post and Mark a review body read commands. `repo_root` (Step 1) is then the checkout, so paths shown to the user and `<reply_file>` are in it.
 - Run your own git commands as `git -C <path> …`, give `commit_for_comment.py` absolute `--files` paths, and read code from the checkout.
 - The checkout's `.claude/rules/` files do not load for files outside the current repo: before changing any file there, read the ones with no `paths:`, which apply to the whole checkout, and the ones whose `paths:` match.
 - bd stays in the current repo.
@@ -75,7 +75,7 @@ First check every open decision bead against its thread, whether or not the thre
 Match each thread to answer to the decision bead whose `external_ref` is its comment's URL:
 - **Open decision bead:** decided, not finished. Carry the decision and the user's notes over from the bead, and never ask for that comment's decision again. "Make code changes" goes back into the Phase 2 queue, a follower waits for its covering comment again, "Fix in the template layer" stays set aside until the copier pull carrying its fix is on the PR (once the skill that started the run names that pull commit, or the user does when asked, it goes back through Phase 1 for the reply-only answer [Fix in the template layer](#step-3-phase-1--collect-decisions) describes, linked with `--commit <pull commit>`, and its bead closes once that reply is posted), and a "Reply only" bead without a posted reply goes back to drafting its reply. The exception is a "Make code changes" or follower bead with a commit this branch has, pushed or not (an ancestor of HEAD): the one its notes record (`committed <hash>`), or, when the run stopped before that note was added, the one its comment's finalized draft links, which `commit_for_comment.py` filled in at commit, recorded on the bead first, unless the bead's notes list that commit as a superseded decision's: such a draft is **superseded** (below), not this decision's. Its change is done and only its reply is left: its finalized draft (below), or, when it has none, a reply drafted and approved now as Phase 2 drafts one, then linked to that commit with `commit_link.py`, so the change is never redone.
 - **Closed decision bead:** done, as its close reason says (replied, resolved, skipped). Raise the thread in Phase 1 again only if it has a comment newer than the one the bead settled: the reply its `replied:` reason links, the comment its `resolved:` reason links, or for a skip the comment its `skipped:` reason names. Show the bead's decision with it.
-- **No decision bead:** never decided. It goes through Phase 1.
+- **No decision bead:** never decided. It goes through Phase 1, a review body only if [Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any)'s check finds something in it to answer.
 
 Classify each reply draft:
 - **Still has `[COMMIT LINK]`:** its commit never happened. Re-enter Phase 2 for that comment alone, checking `git log` and `git diff @{u}` for work already done.
@@ -114,9 +114,9 @@ Then list the resolved threads where someone answered your reply. The actionable
 
 Each has `to_read` naming that reply, which is what the thread holds to answer, and goes through triage with the actionable threads.
 
-The actionable threads come with resolved threads and bot summaries already removed. Each entry has:
+The actionable threads come with resolved threads and bots' top-level summaries already removed, but with every review body nobody has answered or marked read, a bot's included. Each entry has:
 - `id`: the root comment ID, which every reply uses. Thread grouping is done for you.
-- `type`: `"pulls/comments"` (inline), `"issues/comments"` (top-level) or `"pulls/reviews"` (a review's own body, often holding several findings with no thread of their own). A reply to either of the last two is a new top-level comment, which pr-comments' Post marks as answering this one; one reply answers every finding in a review body.
+- `type`: `"pulls/comments"` (inline), `"issues/comments"` (top-level) or `"pulls/reviews"` (a review's own body: it can hold findings with no thread of their own, or only list those of its inline threads, which [Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any) tells apart). A reply to either of the last two is a new top-level comment, which pr-comments' Post marks as answering this one; one reply answers every finding in a review body.
 - `author`, `body`, `created_at`, `path`, `line`, `subject_type` (`"line"`, or `"file"` for a comment on a whole file).
 - `outdated`, `original_line`, `original_commit_id`: once a later commit changes the commented line, `outdated` is true and `line` falls back to `original_line`, a line number in `original_commit_id`.
 - `current_line`, `line_changed`: where `original_line` is at your HEAD. When that line has been changed or deleted since, `line_changed` is true and `current_line` is `null`. Both are `null` for a file-level comment or an unavailable commit.
@@ -132,6 +132,10 @@ If there are no comments, say so. With threads settled by a reaction or `to_read
 ### Step 2b: Triage — read every comment before deciding on any
 
 CodeRabbit resolves only threads it sees fixed, so a thread where it accepted a decline or a deferral stays open. When a CodeRabbit thread's last reply is CodeRabbit accepting an earlier answer and asking nothing new, it's settled: it gets no Phase 1 decision and no reply, and the report lists it with that reply as the evidence. A closing offer to open a follow-up issue is not something new. A thread from `--settled-by-reaction` is settled the same way, with CodeRabbit's 🚀 on your reply as the evidence: it took the answer without writing one. A `to_read` thread whose newest reply accepts your answer and asks nothing new is settled too, with that reply as the evidence. Each of these settles only when no reply after your last one raised something new, not only the newest: an acceptance settles what it accepts, so a thread where an earlier reply, such as another reviewer's, raised a point the acceptance leaves unanswered goes through Phase 1 for that point. Set these threads aside before anything else, however many comments there are.
+
+Next, check each review body (`pulls/reviews`). Most only list the findings of the review's own inline threads, which are answered there. Read its whole `body_text`, and look for each point it makes that calls for an action or an answer among all the PR's inline threads, resolved ones included (pr-comments' Read with `--all`). Go by what each point says, never by the body's headings or counts: bots change their layout often.
+- **Every such point has an inline thread, or there is none** (a bare approval, praise, a summary of the change): mark the body read with pr-comments' Mark a review body read, without asking. It gets no Phase 1 decision and no reply, and the report lists it.
+- **Any such point has no inline thread, or you can't tell:** don't mark it read. The body goes through triage and Phase 1 as one comment, about those points only: your assessment names each one, and the reply answers each one.
 
 Settled threads stay open on GitHub, apart from `to_read` ones, which are already resolved and need no question. When there are any others, write each one, with its URL and the reply or reaction that settled it, to `/tmp/<repo name>-pr<pr_number>-settled.md` and show them, then ask with AskUserQuestion "Resolve the settled threads? (above and in <that file>)". Options: **Resolve all**, **Pick which** (then ask about each in turn), **Leave them open**. Resolve each one chosen with pr-comments' Resolve, passing the comment that settled it as `--last-comment`: your reply for a 🚀 thread (`settled_by_reaction.reply_id`), CodeRabbit's accepting reply otherwise. A thread Resolve refuses because its newest comment changed is no longer settled: read it again and triage it with the other comments. When no other comment is left, say so and go to the report ([Step 5](#step-5-report-completion)).
 
@@ -249,14 +253,21 @@ First collect every verifier's result. If some are still running, say so and rep
 - replies posted;
 - verdicts: resolved, accepted but left to another participant, disputed (with URLs), or skipped at the cap, and the replies in resolved `to_read` threads, which get none ([Step 4b](#step-4b-verify-replies-to-ai-review-findings));
 - comments skipped or left open, with the reply ID of each skipped `to_read` thread, which a caller records as it does a settled one's (below), since no reply of yours clears its flag;
+- review bodies marked read, each with its URL;
 - settled CodeRabbit threads, each with the reply or reaction that settled it and whether it was resolved, and settled `to_read` threads, each with its reply's ID, which a caller watching for such replies records (backport-copier-change passes it as `--read-reply`);
 - the PR's epic: close it when every child is closed, or list the decision beads still open (such as template-layer comments) and leave it open.
 
 If any reply was disputed, ask whether to go through the disputed threads now, listing each finding and the objection in one line. On yes, re-run [Step 2](#step-2-fetch-pr-comments), since they're back in its output, and continue from Step 2b.
 
+When the run pushed commits or answered an AI reviewer such as CodeRabbit, that reviewer may now review the new head or answer back. Unless another skill started this run (it does its own waiting), offer to wait for it. On yes, if the run posted replies but pushed nothing, first wait two minutes (a background `sleep 120`): until the reviewer reacts to a reply or answers it, the task can't tell that an answer is coming. Then run `task wait-for-ai-review PR=<pr_number> [REPO=<OWNER/NAME>]` as a background command, with `REPO` when `--checkout` was given, and never poll by hand. It prints one line of JSON. Whatever its `verdict`, first read each reply in `to_read`: the reviewer can resolve a thread and raise a new point in the same reply, and the verdict doesn't count it. `to_read` names only the newest reply of each thread, so read the thread (pr-comments' Read with `--thread <thread_id>`) and every reply after your last one. A thread where they only accept your answer needs nothing. If any raises something new, re-run [Step 2](#step-2-fetch-pr-comments) and continue from Step 2b, as for `flagged`. Otherwise act on the `verdict`:
+- `flagged`: re-run [Step 2](#step-2-fetch-pr-comments) and continue from Step 2b.
+- `reviewed` or `ignored`: say so; nothing is left to do.
+- `check_completed`: the check run's `conclusion` tells two cases apart. `success`: the head was reviewed, and everything that review raised has been answered or marked read, so say so; nothing is left to do. Anything else: the head wasn't reviewed, so tell the user why, from the check run's title and summary.
+- anything else, or an error instead of JSON: the head's review isn't in. Tell the user what it says.
+
 ## Guidelines
 
-- Never make changes or post replies the user hasn't approved. The verifier's verdicts are the only exception ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)).
+- Never make changes or post replies the user hasn't approved. The only exceptions are the verifier's verdicts ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)) and the thumbs up that marks a review body read ([Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any)).
 - Never tell a verifier what you think of the reply it judges.
 - Never skip a comment without asking, and never leave changes uncommitted.
 - Never write the AI attribution footer yourself: pr-comments' Post adds it.

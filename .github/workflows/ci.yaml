@@ -196,6 +196,21 @@ jobs:
             exit 1
           fi
 
+      - name: Confirm instantiated template type-checks src and tests but not the taskfile scripts # copier.yaml's remove_matching_lines.py task strips only the scripts lines
+        run: |
+          python - <<'EOF'
+          import tomllib
+          from pathlib import Path
+
+          config = tomllib.loads(Path("new-template/.config/pyrefly.toml").read_text(encoding="utf-8"))
+          scripts = "../.config/taskfiles/scripts"
+          for key, kept in (("project-includes", {"../src", "../tests"}), ("search-path", {".."})):
+              if scripts in config[key]:
+                  raise SystemExit(f"pyrefly.toml in the instantiated template still lists {scripts} in {key}")
+              if missing := kept - set(config[key]):
+                  raise SystemExit(f"pyrefly.toml in the instantiated template no longer lists {sorted(missing)} in {key}")
+          EOF
+
       - name: Delete files from initial repo
         run: |
           # Delete everything except the folder containing the instantiated template, including dotfiles so that none of them can mask one missing from the instantiated template

@@ -6,3 +6,11 @@ tasks:
     silent: true
     cmds:
       - python3 ./.config/taskfiles/scripts/wait_for_ci.py{{if .PR}} {{.PR | shellQuote}}{{end}}{{if .REPO}} --repo {{.REPO | shellQuote}}{{end}}{{if .SHA}} --sha {{.SHA | shellQuote}}{{end}}{{if .DEADLINE_MINUTES}} --deadline-minutes {{.DEADLINE_MINUTES | shellQuote}}{{end}}
+
+  wait-for-ai-review:
+    desc: Run as a background command, since it blocks until the AI reviewer (CodeRabbit) is done with a PR's head commit (`task wait-for-ai-review PR=517`). Prints its verdict as one line of JSON. Exit 0 means nothing to act on (`reviewed`, or `ignored` when the PR's description opts out); any other exit means read the output, the JSON on stdout or, when there is none, the error on stderr. `check_completed` is not a pass, as the reviewer may have skipped the head (a rate limit, a pause), so read the check run's title and summary in it. Optional REPO=owner/name (default the current repo), GRACE_MINUTES=5 (default 10), how long the reviewer's check run may take to appear, and DEADLINE_MINUTES=60 (default 25), how long to wait for one that is running
+    silent: true
+    requires:
+      vars: [PR]
+    cmds:
+      - python3 ./.config/taskfiles/scripts/wait_for_ai_review.py {{.PR | shellQuote}}{{if .REPO}} --repo {{.REPO | shellQuote}}{{end}}{{if .GRACE_MINUTES}} --grace-minutes {{.GRACE_MINUTES | shellQuote}}{{end}}{{if .DEADLINE_MINUTES}} --deadline-minutes {{.DEADLINE_MINUTES | shellQuote}}{{end}}

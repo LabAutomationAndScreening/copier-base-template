@@ -28,6 +28,7 @@ Outputs JSON array of comment threads to stdout. Each entry:
     "body": "<text>",
     "body_text": "<body with the reviewer's AI-agent prompt block, HTML comments and HTML tags removed; code untouched>",
     "created_at": "<iso8601>",
+    "updated_at": "<iso8601; when it was last changed, created_at's moment or later>",
     "path": "<file path, pulls/comments only>",
     "line": <line number, pulls/comments with subject_type "line" only>,
     "subject_type": "line" | "file" | null,
@@ -45,8 +46,10 @@ Outputs JSON array of comment threads to stdout. Each entry:
       "status": "open" | "awaiting_verification" | "accepted" | "disputed",
       "verdict_rounds": <number of verdicts posted so far>
     },
-    "replies": [{"id", "url", "author", "author_is_bot", "body", "body_text", "created_at", "ai_review_verdict"}, ...],
+    "replies": [{"id", "url", "author", "author_is_bot", "body", "body_text", "created_at", "updated_at",
+                 "ai_review_verdict"}, ...],
     "settled_by_reaction": null | {"reply_id", "reactor", "content", "created_at"},
+    "reviewer_answering": null | {"reply_id", "reactor", "content", "created_at"},
     "to_read": null | {"id", "url", "author", "created_at"}
   }
 
@@ -67,8 +70,9 @@ top-level comment or a review body, `replies` are the current user's comments th
 utils.py).
 
 A pulls/reviews entry is a review's own body, which can hold findings outside any inline thread: CodeRabbit lists its
-follow-ups, nitpicks and outside-diff comments there. It is listed when it is a person's non-empty review body, or a
-bot's that has such a section; a bot's other review bodies only summarize its inline threads. Its `id` is the review's.
+follow-ups, nitpicks and outside-diff comments there. Every non-empty one is listed, a bot's like a person's, and its
+content is not judged here: a bot's can be a mere summary of its inline threads, but a pattern telling the two apart
+hides findings as soon as the bot changes its layout. Its `id` is the review's.
 
 Filtered out of the default output:
   - Resolved threads
@@ -78,13 +82,19 @@ Filtered out of the default output:
   - Top-level PR comments authored by the current user, unless they are an AI review finding
   - Top-level PR comments the current user has replied to (via post.py, which marks the reply), unless the last
     reply is a verdict disputing it
-  - Review bodies the current user has replied to (via post.py, likewise)
+  - Review bodies the current user has replied to (via post.py, likewise), or marked as read by reacting to the review
+    with a thumbs up; anyone else's thumbs up doesn't count
 
 `settled_by_reaction` is set on an unresolved inline thread opened by a bot reviewer when the current user's reply is
 its last comment and the reviewer has reacted to that reply with a reaction that means no answer is coming (CodeRabbit's
 rocket; its eyes means an answer is still on the way). Such a thread is addressed, so it is not in the default output,
 yet the reviewer won't resolve it either: CodeRabbit resolves only what it sees fixed. `--settled-by-reaction` lists
 these threads so a caller can offer to resolve them.
+
+`reviewer_answering` is set on the same kind of thread when the reviewer has instead reacted to that reply with a
+reaction that means an answer is on the way (CodeRabbit's eyes). The answer can disagree, so a caller waiting on the
+review waits for it. The thread is not `open` meanwhile: the current user's reply is its last comment. Both fields come
+from the one reactions request per candidate reply, and both are set when the reviewer left both reactions.
 
 `to_read` is set on a resolved inline thread whose newest comment is someone else's reply after one of the current
 user's, and names that comment. A reviewer can resolve a thread and raise a new point in the same reply (CodeRabbit
@@ -102,15 +112,16 @@ there is nothing to answer.
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import VERDICT_DISAGREE
+from utils import ReviewState
 from utils import gh_rest
 from utils import map_line_between
 from utils import parse_ai_review_finding
@@ -119,6 +130,7 @@ from utils import parse_issue_comment_reply
 from utils import parse_pr_arguments
 from utils import parse_review_reply
 from utils import print_or_exit_on_gh_error
+from utils import review_states_by_url
 from utils import review_threads
 from utils import strip_markup
 
@@ -128,18 +140,23 @@ def fetch_current_user_login() -> str:
 
 
 _BOT_LOGINS = frozenset({"coderabbitai[bot]", "copilot-pull-request-reviewer[bot]", "Copilot"})
-# The reactions with which a bot reviewer ends a thread from its side when the current user's reply is the last
-# comment: no answer is coming. CodeRabbit puts a rocket on a reply it doesn't dispute, such as an accepted deferral,
-# and leaves the thread open, since it resolves only what it sees fixed. Its eyes reaction is left out on purpose: it
-# marks a reply it is still answering, and that answer can disagree.
-_SETTLING_REACTIONS_BY_BOT = {"coderabbitai[bot]": frozenset({"rocket"})}
-# The sections in which CodeRabbit lists findings in a review's body, with no inline thread to hold them; a heading
-# with a count of zero lists none
-_REVIEW_BODY_FINDINGS_RE = re.compile(
-    r"Follow-ups \([1-9]\d*\)|Nitpick comments \([1-9]\d*\)"
-    r"|Outside diff range comments \([1-9]\d*\)|Additional comments: [1-9]\d*"
-    r"|Duplicate comments \([1-9]\d*\)"
-)
+
+
+class _ReplyReactions(NamedTuple):
+    """The reactions with which a bot reviewer answers the current user's reply that is the last comment in its thread.
+
+    `settling`: no answer is coming. CodeRabbit puts a rocket on a reply it doesn't dispute, such as an accepted
+    deferral, and leaves the thread open, since it resolves only what it sees fixed.
+    `answering`: an answer is on the way, and it can disagree. CodeRabbit puts eyes on a reply it is still answering.
+    """
+
+    settling: frozenset[str]
+    answering: frozenset[str]
+
+
+_REPLY_REACTIONS_BY_BOT = {
+    "coderabbitai[bot]": _ReplyReactions(settling=frozenset({"rocket"}), answering=frozenset({"eyes"}))
+}
 
 
 def _login_from_comment(c: dict[str, Any]) -> str:
@@ -191,6 +208,7 @@ def _reply_entry(c: dict[str, Any]) -> dict[str, Any]:
         "body": c["body"],
         "body_text": strip_markup(c["body"]),
         "created_at": c["created_at"],
+        "updated_at": c["updated_at"],
         "ai_review_verdict": None if verdict is None else {"verdict": verdict.verdict, "round": verdict.round},
     }
 
@@ -227,7 +245,7 @@ def _ai_review_status(thread: dict[str, Any], current_user: str) -> str:
     return "accepted"
 
 
-def _reply_a_bot_could_settle(*, thread: dict[str, Any], current_user: str) -> int | None:
+def _reply_a_bot_could_react_to(*, thread: dict[str, Any], current_user: str) -> int | None:
     """Return the ID of the current user's reply that ends an unresolved inline thread a bot reviewer opened, if any.
 
     Only an inline thread can be resolved, so only one can be settled by a reaction.
@@ -236,7 +254,7 @@ def _reply_a_bot_could_settle(*, thread: dict[str, Any], current_user: str) -> i
         return None
     if thread["resolved"]:
         return None
-    if thread["author"] not in _SETTLING_REACTIONS_BY_BOT:
+    if thread["author"] not in _REPLY_REACTIONS_BY_BOT:
         return None
     replies: list[dict[str, Any]] = thread["replies"]
     if not replies:
@@ -246,43 +264,58 @@ def _reply_a_bot_could_settle(*, thread: dict[str, Any], current_user: str) -> i
     return replies[-1]["id"]
 
 
-def _settling_reaction(*, thread: dict[str, Any], owner: str, repo: str, current_user: str) -> dict[str, Any] | None:
-    """Return the reaction with which a bot reviewer settled the current user's last reply in its thread, if any.
+class _ReactionsToReply(NamedTuple):
+    settled_by_reaction: dict[str, Any] | None
+    reviewer_answering: dict[str, Any] | None
+
+
+def _reactions_to_reply(*, thread: dict[str, Any], owner: str, repo: str, current_user: str) -> _ReactionsToReply:
+    """Return how a bot reviewer reacted to the current user's last reply in its thread: settled it, is answering it.
 
     A REST comment carries reaction counts but not who reacted, so the reactions endpoint is asked, once per
-    candidate reply.
+    candidate reply, and that one answer gives both.
     """
-    reply_id = _reply_a_bot_could_settle(thread=thread, current_user=current_user)
+    reply_id = _reply_a_bot_could_react_to(thread=thread, current_user=current_user)
     if reply_id is None:
-        return None
+        return _ReactionsToReply(settled_by_reaction=None, reviewer_answering=None)
     reviewer = thread["author"]
+    known = _REPLY_REACTIONS_BY_BOT[reviewer]
     reactions: list[dict[str, Any]] = gh_rest(
         "api", f"repos/{owner}/{repo}/pulls/comments/{reply_id}/reactions", "--paginate"
     )
+    settled: dict[str, Any] | None = None
+    answering: dict[str, Any] | None = None
     for reaction in reactions:
         if _login_from_comment(reaction) != reviewer:
             continue
-        if reaction["content"] not in _SETTLING_REACTIONS_BY_BOT[reviewer]:
-            continue
-        return {
+        found = {
             "reply_id": reply_id,
             "reactor": reviewer,
             "content": reaction["content"],
             "created_at": reaction["created_at"],
         }
-    return None
+        if reaction["content"] in known.settling:
+            if settled is None:
+                settled = found
+            continue
+        if reaction["content"] in known.answering:
+            if answering is None:
+                answering = found
+    return _ReactionsToReply(settled_by_reaction=settled, reviewer_answering=answering)
 
 
-def _with_settling_reactions(
+def _with_reply_reactions(
     entries: list[dict[str, Any]], *, owner: str, repo: str, current_user: str
 ) -> list[dict[str, Any]]:
-    """Set `settled_by_reaction` on each of `entries`, asking GitHub about reactions for these entries only.
+    """Set `settled_by_reaction` and `reviewer_answering` on each of `entries`, asking GitHub about these entries only.
 
     Each candidate reply costs a request, so callers pass only the entries they will return, never the whole PR,
     except when looking for settled threads, where every entry is a candidate.
     """
     for e in entries:
-        e["settled_by_reaction"] = _settling_reaction(thread=e, owner=owner, repo=repo, current_user=current_user)
+        reactions = _reactions_to_reply(thread=e, owner=owner, repo=repo, current_user=current_user)
+        e["settled_by_reaction"] = reactions.settled_by_reaction
+        e["reviewer_answering"] = reactions.reviewer_answering
     return entries
 
 
@@ -358,6 +391,7 @@ def _collect_thread_roots(pulls_raw: list[dict[str, Any]]) -> dict[int, dict[str
                 "body": c["body"],
                 "body_text": strip_markup(c["body"]),
                 "created_at": c["created_at"],
+                "updated_at": c["updated_at"],
                 "path": c.get("path"),
                 # a file-level comment is about the whole file, so any line GitHub reports for it is not a position
                 "line": None if subject_type == "file" else c.get("line") or c.get("original_line"),
@@ -462,6 +496,7 @@ def _all_flat_issues(
                 "body": c["body"],
                 "body_text": strip_markup(c["body"]),
                 "created_at": c["created_at"],
+                "updated_at": c["updated_at"],
                 "path": None,
                 "line": None,
                 "subject_type": None,
@@ -479,26 +514,26 @@ def _all_flat_issues(
 
 
 def _review_body_to_answer(*, review: dict[str, Any], current_user: str) -> bool:
-    """Return whether a review's own body holds something to answer, apart from the review's inline threads.
+    """Return whether someone else submitted the review with a body that says something, whatever it says.
 
-    A person's review body says something whenever it isn't empty. A bot's mostly summarizes its inline comments,
-    which are threads of their own, so it counts only when it lists findings that have no thread.
+    GitHub creates a review with an empty body around each reply in an inline thread, and a body of nothing but markup
+    is as empty to a reader.
     """
     if review.get("submitted_at") is None:
         return False
     if _login_from_comment(review) == current_user:
         return False
-    if not strip_markup(review.get("body") or ""):
-        return False
-    if not _author_is_bot(review):
-        return True
-    if _REVIEW_BODY_FINDINGS_RE.search(strip_markup(review["body"])) is None:
+    if strip_markup(review.get("body") or "") == "":
         return False
     return True
 
 
 def _all_review_bodies(
-    *, reviews_raw: list[dict[str, Any]], issues_raw: list[dict[str, Any]], current_user: str
+    *,
+    reviews_raw: list[dict[str, Any]],
+    review_states: dict[str, ReviewState],
+    issues_raw: list[dict[str, Any]],
+    current_user: str,
 ) -> list[dict[str, Any]]:
     """Project each review body that holds something to answer, with the current user's replies to it."""
     replies = _marked_replies(issues_raw, current_user=current_user, parse_marker=parse_review_reply)
@@ -516,6 +551,7 @@ def _all_review_bodies(
                 "body": r["body"],
                 "body_text": strip_markup(r["body"]),
                 "created_at": r["submitted_at"],
+                "updated_at": review_states[r["html_url"]].updated_at,
                 "path": None,
                 "line": None,
                 "subject_type": None,
@@ -594,21 +630,28 @@ def fetch(
     #
     # - pulls/reviews: each review's own body, which can hold findings outside any
     #   inline thread (CodeRabbit's follow-ups, nitpicks and outside-diff comments).
-    #   Flat like issues/comments.
+    #   Flat like issues/comments. The current user marks one as read with a reaction;
+    #   only GraphQL exposes that, and when a review was last changed.
     resolved_urls = fetch_resolved_html_urls(owner=owner, repo=repo, pr_number=pr_number)
 
     pulls_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/pulls/{pr_number}/comments", "--paginate")
     issues_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/issues/{pr_number}/comments", "--paginate")
     reviews_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/pulls/{pr_number}/reviews", "--paginate")
+    # asked after the REST reviews, so a review submitted in between can't be missing here
+    review_states = review_states_by_url(owner=owner, repo=repo, pr_number=pr_number)
 
     everything = (
         _all_pulls_threads(pulls_raw, resolved_urls)
         + _all_flat_issues(issues_raw, current_user, include_bot_comments=include_bot_comments)
-        + _all_review_bodies(reviews_raw=reviews_raw, issues_raw=issues_raw, current_user=current_user)
+        + _all_review_bodies(
+            reviews_raw=reviews_raw, review_states=review_states, issues_raw=issues_raw, current_user=current_user
+        )
     )
     open_ids = {e["id"] for e in everything if not e["resolved"] and not _addressed_by_current_user(e, current_user)}
     # an AI reviewer's top-level comment is a summary or an acknowledgement, with nothing to answer
     open_ids -= {c["id"] for c in issues_raw if is_bot_pr_body_comment(c)}
+    marked_read_urls = {url for url, state in review_states.items() if state.marked_read}
+    open_ids -= {r["id"] for r in reviews_raw if r["html_url"] in marked_read_urls}
     combined = _with_ai_review(
         everything,
         open_ids=open_ids,
@@ -689,11 +732,11 @@ def main() -> None:
         if args.settled_by_reaction:
             comments = [
                 e
-                for e in _with_settling_reactions(entries, owner=pr.owner, repo=pr.repo, current_user=current_user)
+                for e in _with_reply_reactions(entries, owner=pr.owner, repo=pr.repo, current_user=current_user)
                 if e["settled_by_reaction"] is not None
             ]
         else:
-            comments = _with_settling_reactions(
+            comments = _with_reply_reactions(
                 select(
                     entries,
                     all_entries=args.all,
