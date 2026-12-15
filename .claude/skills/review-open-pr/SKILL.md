@@ -52,8 +52,9 @@ checkout may carry an older copy of these skills or none. Then:
 
 - The PR number is required: the current branch isn't the PR's.
 - `<repo_root>` is still the current repo, since the checkout may be a throwaway clone, and `<work_dir>` is
-  `<repo_root>/tmp/review-open-pr/<OWNER>-<NAME>-pr<pr>/`, with the PR repo's OWNER and NAME, because a PR number
-  alone repeats across repos. Record the checkout's absolute path in `run.json` as `checkout`.
+  `<repo_root>/tmp/review-open-pr/<OWNER>.<NAME>-pr<pr>/`, with the PR repo's OWNER and NAME, because a PR number
+  alone repeats across repos. An owner name never contains a dot, so two repos never share a folder. Record the
+  checkout's absolute path in `run.json` as `checkout`.
 - Pass `--checkout <path>` to `find_beads.py`, to `post_review.py import`, `plan` and `post`, and to `read.py` in
   Step 5. In Step 2, `read.py` keeps `--checkout <work_dir>/tree`: the worktree has the same `origin`.
 - Run every git command below as `git -C <path> …`, the worktree's creation and removal included, and give every
