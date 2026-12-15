@@ -65,7 +65,8 @@ Verbs (all print JSON on stdout; errors go to stderr with exit 1):
                                     still start on a new head, and stop as soon as any PR needs the agent
                                     (outcome needs_action; a reply to read counts even at a --settled head)
                                     or every PR is reviewed, ignored or at a --settled head (all_quiet),
-                                    printing each PR's state: waiting, quiet or needs_action
+                                    printing each PR's state: waiting, quiet or needs_action, and the open
+                                    threads at a --settled head
   status --chain F --branch B       a snapshot of every chain PR, waiting on nothing: its head, CI
                                     checks passed, pending and failed, each AI reviewer's check, and
                                     what awaits an answer (inline threads, top-level comments and
@@ -1360,7 +1361,8 @@ def _look_at_pr(*, watched: _WatchedPr, settled: set[str], read_replies: set[int
     """Take one look at a PR and sort it into what review-watch does about it: wait, leave it, or stop for the agent.
 
     `waiting`: a reviewer is at work on the head or on a reply, or can still start on a head this new. `quiet`:
-    reviewed with nothing open, told to skip the PR, or a head the agent already settled (--settled). `needs_action`:
+    reviewed with nothing open, told to skip the PR, or a head the agent already settled (--settled), whose verdict and
+    open threads are listed all the same, so that one raised since then can be seen. `needs_action`:
     anything else, an unreviewed head included, and a reply to read at any head, since settling a head says nothing
     about a reply in a thread.
     """
@@ -1371,7 +1373,8 @@ def _look_at_pr(*, watched: _WatchedPr, settled: set[str], read_replies: set[int
     entry = {"pr": watched.pr, "head": watched.head}
     if all(reply["reply_id"] in read_replies for reply in report["to_read"]):
         if watched.head in settled:
-            return {**entry, "state": "quiet"}
+            # it doesn't stop the watch: a comment the user chose to skip stays open, so it would stop on it every time
+            return {**entry, "state": "quiet", "verdict": report["verdict"], "open_threads": report["open_threads"]}
         if report["verdict"] == "running":
             return {**entry, "state": "waiting", "waiting_on": report["waiting_on"]}
         if report["verdict"] in {"no_review_of_head", "ignored"}:

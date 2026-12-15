@@ -326,7 +326,8 @@ in the background, with one `--settled <head>` per head already settled, waived 
 a review the reviewer can't give yet (6.2), and one `--read-reply <id>` per `to_read` reply you
 have already read that needs no answer. It waits while any review is running or can still start
 on a new head, and stops at the first PR that needs you (`needs_action`) or once every PR is
-quiet (`all_quiet`).
+quiet (`all_quiet`). It doesn't stop for a thread open at a `--settled` head, but lists those
+(`open_threads`): work any you haven't seen as `flagged`.
 Work that PR as below, then start it again.
 
 Replies to your replies come whatever the reviews are doing: a reviewer answers a thread while
