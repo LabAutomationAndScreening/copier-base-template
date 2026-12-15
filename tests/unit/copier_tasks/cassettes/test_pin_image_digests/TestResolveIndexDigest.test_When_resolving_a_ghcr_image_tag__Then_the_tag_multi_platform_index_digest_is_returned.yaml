@@ -1,0 +1,52 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - ghcr.io
+    method: GET
+    uri: https://ghcr.io/token?scope=repository:astral-sh/uv:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording"}'
+    headers:
+      Content-Length:
+      - '61'
+      Content-Type:
+      - application/json
+      docker-distribution-api-version:
+      - registry/2.0
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - ghcr.io
+    method: HEAD
+    uri: https://ghcr.io/v2/astral-sh/uv/manifests/0.13.10
+  response:
+    body:
+      string: ''
+    headers:
+      Content-Length:
+      - '2196'
+      Content-Type:
+      - application/vnd.oci.image.index.v1+json
+      ETag:
+      - '"sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"'
+      docker-content-digest:
+      - sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f
+      docker-distribution-api-version:
+      - registry/2.0
+    status:
+      code: 200
+      message: OK
+version: 1

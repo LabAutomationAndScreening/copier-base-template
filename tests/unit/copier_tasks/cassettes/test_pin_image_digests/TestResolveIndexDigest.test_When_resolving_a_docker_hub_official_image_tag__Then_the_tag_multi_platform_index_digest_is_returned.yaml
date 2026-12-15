@@ -1,0 +1,49 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - auth.docker.io
+    method: GET
+    uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
+        "anonymous-pull-token-removed-from-recording"}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - registry-1.docker.io
+    method: HEAD
+    uri: https://registry-1.docker.io/v2/library/python/manifests/3.13.18-slim-trixie
+  response:
+    body:
+      string: ''
+    headers:
+      Content-Length:
+      - '10373'
+      Content-Type:
+      - application/vnd.oci.image.index.v1+json
+      docker-content-digest:
+      - sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+      docker-distribution-api-version:
+      - registry/2.0
+      etag:
+      - '"sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"'
+    status:
+      code: 200
+      message: OK
+version: 1

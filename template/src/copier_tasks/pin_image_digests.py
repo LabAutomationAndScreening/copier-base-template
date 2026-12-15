@@ -1,0 +1,1 @@
+../../../src/copier_base_template/copier_tasks/pin_image_digests.py

@@ -39,6 +39,9 @@ class ContextUpdater(ContextHook):
         # on the fly in CI have no committed lock file to hold the version still.
         context["pyrefly_version"] = "==1.4.0"
         context["python_faker_version"] = ">=40.63.0"
+        context["vcrpy_version"] = ">=9.4.2"
+        context["pytest_recording_version"] = ">=0.15.0"
+        context["pytest_mock_version"] = ">=3.17.0"
         #######
         context["sphinx_version"] = "9.0.4"
         context["pulumi_version"] = ">=3.265.0"
@@ -62,15 +65,12 @@ class ContextUpdater(ContextHook):
         context["uvicorn_version"] = ">=0.55.0"
         context["lab_auto_pulumi_version"] = ">=0.7.0"
         context["ariadne_codegen_version"] = ">=0.18.0"
-        context["pytest_mock_version"] = ">=3.17.0"
         context["uuid_utils_version"] = ">=1.3.0"
         context["syrupy_version"] = ">=7.0.3"
         context["structlog_version"] = ">=26.1.0"
         context["httpx_version"] = ">=0.29.0"
         context["httpx2_version"] = ">=2.16.2"
         context["python_kiota_bundle_version"] = ">=1.14.1"
-        context["vcrpy_version"] = ">=9.4.2"
-        context["pytest_recording_version"] = ">=0.15.0"
         context["pytest_asyncio_version"] = ">=1.5.0"
         context["pytest_timeout_version"] = ">=2.4.0"
         context["pytest_reserial_version"] = ">=0.6.1"
@@ -155,14 +155,21 @@ class ContextUpdater(ContextHook):
         context["vacuum_openapi_version"] = "0.42.3"
         #######
         context["debian_release_name"] = "trixie"
-        context["alpine_image_version"] = "3.23"
-        context["nginx_image_version"] = "1.30.1"
+        context["alpine_image_version"] = "3.24"
+        context["nginx_image_version"] = "1.30.9"
+        # Digests of ghcr.io/astral-sh/uv:{uv_version} and nginx:{nginx_image_version}-alpine{alpine_image_version}-slim.
+        # A reference naming both a tag and a digest pulls by the digest alone, so whenever one of those versions changes,
+        # look its digest up again: python3 src/copier_base_template/copier_tasks/pin_image_digests.py lookup IMAGE:TAG
+        context["uv_image_digest"] = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
+        context["nginx_image_digest"] = "sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682"
         #######
         context["kiota_cli_version"] = (
             "1.32.4"  # this is also in tests/unit/openapi/test_openapi_schema_simplifier.py and should be kept in sync with that
         )
         # These also in the tests/data.yml files in this repository and in copier.yaml
-        context["py312_version"] = "3.12.7"  # ReadTheDocs does not yet support 3.12.8
+        # A project that builds its docs on ReadTheDocs needs python_version at or below the patch ReadTheDocs maps the minor
+        # version to (it can't be pinned), since requires-python is >= python_version
+        context["py312_version"] = "3.12.7"
         context["py313_version"] = "3.13.9"
         context["py314_version"] = "3.14.0"
         #######

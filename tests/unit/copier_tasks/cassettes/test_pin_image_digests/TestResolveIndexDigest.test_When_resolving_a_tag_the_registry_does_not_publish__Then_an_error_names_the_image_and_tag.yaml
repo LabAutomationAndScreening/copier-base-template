@@ -1,0 +1,45 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Connection:
+      - close
+      Host:
+      - auth.docker.io
+    method: GET
+    uri: https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull
+  response:
+    body:
+      string: '{"token": "anonymous-pull-token-removed-from-recording", "access_token":
+        "anonymous-pull-token-removed-from-recording"}'
+    headers:
+      Content-Type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers:
+      Accept:
+      - application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+      Connection:
+      - close
+      Host:
+      - registry-1.docker.io
+    method: HEAD
+    uri: https://registry-1.docker.io/v2/library/python/manifests/no-such-tag-published
+  response:
+    body:
+      string: ''
+    headers:
+      Content-Length:
+      - '115'
+      Content-Type:
+      - application/json
+      docker-distribution-api-version:
+      - registry/2.0
+    status:
+      code: 404
+      message: Not Found
+version: 1

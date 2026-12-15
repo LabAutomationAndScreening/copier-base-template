@@ -1,21 +1,13 @@
 # base image tags available at https://mcr.microsoft.com/v2/devcontainers/universal/tags/list
+# The digest must change with the tag; copier-base-template's `python3 src/copier_base_template/copier_tasks/pin_image_digests.py lookup IMAGE:TAG` finds it
 # added the platform flag to override any local settings since this image is only compatible with linux/amd64. since this image is only x64 compatible, suppressing the hadolint rule
 # hadolint ignore=DL3029
-FROM --platform=linux/amd64 mcr.microsoft.com/devcontainers/universal:6.0.3-noble
+FROM --platform=linux/amd64 mcr.microsoft.com/devcontainers/universal:6.1.15-noble@sha256:2e679271a5a75d6da7b7271cb90149099e13142da89dd2f7225b23cf36dcc9fb
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 RUN apt-get update -y && apt-get install -y \
     "bash-completion=$(apt-cache madison bash-completion | awk '{print $3}' | grep '^1:2.11' | head -n 1)" --no-install-recommends \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# Take the newest trust store at build time instead of the one frozen into the base image, so a rebuild picks up CA
-# changes published after the image was. Unpinned on purpose; the floor check fails the build if the Ubuntu security
-# repo doesn't serve at least that release.
-# hadolint ignore=DL3008
-RUN apt-get update -y && apt-get install -y --no-install-recommends ca-certificates \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20260816ubuntu0.24.04.1 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
