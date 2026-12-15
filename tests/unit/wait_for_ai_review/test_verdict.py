@@ -3,11 +3,9 @@ import random
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from faker import Faker
-from pydantic import TypeAdapter
 from wait_for_ai_review import REVIEWER_APP_SLUG
 from wait_for_ai_review import CheckRun
 from wait_for_ai_review import PullRequest
@@ -21,31 +19,14 @@ from wait_for_ai_review import VerdictResult
 from wait_for_ai_review import compute_verdict
 from wait_for_ai_review import report_json
 
-_CHECK_RUNS_DIR = Path(__file__).parent / "__recorded_responses__" / "check_runs"
-_CODERABBIT_LOGIN = "coderabbitai[bot]"
+from .helpers import CODERABBIT_LOGIN
+from .helpers import github_time
+from .helpers import in_progress
+from .helpers import recorded_check_runs
+
 _THREAD_TYPES = ("pulls/comments", "issues/comments", "pulls/reviews")
 _GITHUB_TIME_RESOLUTION = timedelta(seconds=1)
 _CONCLUSIONS_NEVER_RECORDED = ("action_required", "failure", "stale", "timed_out")
-
-
-def _recorded_check_runs(conclusion: str) -> list[CheckRun]:
-    """Return the CodeRabbit check runs GitHub returned for a commit whose run ended with `conclusion`.
-
-    Each file is GitHub's check-runs response for one commit of a copier-base-template PR, filtered to CodeRabbit's
-    check, whose run on that commit ended with the conclusion the file is named for. Which PR and commit is arbitrary;
-    the scope token in the links to CodeRabbit's site is redacted.
-    """
-    recorded = json.loads((_CHECK_RUNS_DIR / f"{conclusion}.json").read_text())
-    return TypeAdapter(list[CheckRun]).validate_python(recorded["check_runs"])
-
-
-def _in_progress(check_run: CheckRun) -> CheckRun:
-    """Return a recorded check run as GitHub reports it while the run is still going: in progress, no conclusion yet."""
-    return {**check_run, "status": "in_progress", "conclusion": None}
-
-
-def _github_time(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class TestComputeVerdict:
@@ -66,7 +47,7 @@ class TestComputeVerdict:
             number=self.faker.random_int(),
             description=self.faker.paragraph() if description is None else description,
             head_sha=self.faker.sha1() if head_sha is None else head_sha,
-            head_committed_at=_github_time(self.head_commit_moment),
+            head_committed_at=github_time(self.head_commit_moment),
         )
 
     def _review(self, *, commit_id: str, login: str) -> Review:
@@ -87,8 +68,8 @@ class TestComputeVerdict:
             "author": self.faker.user_name(),
             "author_is_bot": self.faker.pybool(),
             "body_text": self.faker.paragraph(),
-            "created_at": _github_time(self.faker.date_time(tzinfo=UTC)),
-            "updated_at": _github_time(self.faker.date_time(tzinfo=UTC)),
+            "created_at": github_time(self.faker.date_time(tzinfo=UTC)),
+            "updated_at": github_time(self.faker.date_time(tzinfo=UTC)),
             "open": is_open,
             "replies": [] if replies is None else replies,
             "reviewer_answering": reviewer_answering,
@@ -99,9 +80,9 @@ class TestComputeVerdict:
         return {
             **self._thread(is_open=False),
             "type": "issues/comments",
-            "author": _CODERABBIT_LOGIN,
-            "created_at": _github_time(self.head_commit_moment - _GITHUB_TIME_RESOLUTION),
-            "updated_at": _github_time(updated_at),
+            "author": CODERABBIT_LOGIN,
+            "created_at": github_time(self.head_commit_moment - _GITHUB_TIME_RESOLUTION),
+            "updated_at": github_time(updated_at),
         }
 
     def _reply(self, *, author: str) -> Reply:
@@ -116,7 +97,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_no_thread_is_open_and_it_left_no_review_on_the_head__Then_reviewed_and_not_opted_out(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
 
         result = compute_verdict(
@@ -132,7 +113,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded_under_a_title_never_recorded__When_no_thread_is_open_and_it_left_no_review_on_the_head__Then_reviewed(
         self,
     ):
-        recorded = _recorded_check_runs("success")[0]
+        recorded = recorded_check_runs("success")[0]
         check_runs: list[CheckRun] = [{**recorded, "output": {**recorded["output"], "title": self.faker.sentence()}}]
         head_sha = recorded["head_sha"]
 
@@ -148,9 +129,9 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_left_a_review_on_the_head__Then_check_completed(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
-        reviews = [self._review(commit_id=head_sha, login=_CODERABBIT_LOGIN)]
+        reviews = [self._review(commit_id=head_sha, login=CODERABBIT_LOGIN)]
 
         result = compute_verdict(
             pull_request=self._pull_request(head_sha=head_sha),
@@ -164,9 +145,9 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_its_only_review_is_of_an_older_commit__Then_reviewed(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
-        reviews = [self._review(commit_id=self.faker.sha1(), login=_CODERABBIT_LOGIN)]
+        reviews = [self._review(commit_id=self.faker.sha1(), login=CODERABBIT_LOGIN)]
 
         result = compute_verdict(
             pull_request=self._pull_request(head_sha=head_sha),
@@ -180,7 +161,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_a_thread_is_open__Then_flagged_listing_that_thread(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         open_thread = self._thread(is_open=True)
         threads = [self._thread(is_open=False), open_thread]
@@ -198,7 +179,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_a_persons_thread_is_open_with_their_reply_last__Then_flagged_listing_it_with_its_author_and_that_reply(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         person = self.faker.user_name()
         their_reply = self._reply(author=person)
@@ -235,7 +216,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_a_thread_with_no_reply_is_open__Then_flagged_with_its_own_comment_as_the_last(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         thread = self._thread(is_open=True)
 
@@ -262,7 +243,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_ended_without_a_review__When_no_thread_is_open__Then_check_completed_carrying_the_check_run(
         self, conclusion: str
     ):
-        check_runs = _recorded_check_runs(conclusion)
+        check_runs = recorded_check_runs(conclusion)
         check_run = check_runs[0]
         head_sha = check_run["head_sha"]
 
@@ -292,7 +273,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_ended_with_a_conclusion_never_recorded__When_no_thread_is_open__Then_check_completed(
         self,
     ):
-        recorded = _recorded_check_runs("success")[0]
+        recorded = recorded_check_runs("success")[0]
         check_runs: list[CheckRun] = [{**recorded, "conclusion": random.choice(_CONCLUSIONS_NEVER_RECORDED)}]
         head_sha = recorded["head_sha"]
 
@@ -306,7 +287,7 @@ class TestComputeVerdict:
         assert result.verdict == Verdict.CHECK_COMPLETED
 
     def test_Given_the_reviewers_check_run_on_the_head_was_rate_limited__When_a_thread_is_open__Then_flagged(self):
-        check_runs = _recorded_check_runs("neutral")
+        check_runs = recorded_check_runs("neutral")
         head_sha = check_runs[0]["head_sha"]
 
         result = compute_verdict(
@@ -321,7 +302,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_is_in_progress__When_no_thread_is_open__Then_running_waiting_on_that_check_run(
         self,
     ):
-        check_runs = [_in_progress(_recorded_check_runs("success")[0])]
+        check_runs = [in_progress(recorded_check_runs("success")[0])]
         head_sha = check_runs[0]["head_sha"]
 
         result = compute_verdict(
@@ -337,7 +318,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_is_in_progress__When_a_thread_is_open__Then_running_listing_that_thread(
         self,
     ):
-        check_runs = [_in_progress(_recorded_check_runs("success")[0])]
+        check_runs = [in_progress(recorded_check_runs("success")[0])]
         head_sha = check_runs[0]["head_sha"]
         open_thread = self._thread(is_open=True)
 
@@ -373,7 +354,7 @@ class TestComputeVerdict:
         assert result.verdict == Verdict.FLAGGED
 
     def test_When_the_only_check_run_on_the_head_is_another_apps__Then_no_review_of_head(self):
-        recorded = _recorded_check_runs("success")[0]
+        recorded = recorded_check_runs("success")[0]
         other_apps_run: CheckRun = {**recorded, "app": {**recorded["app"], "slug": self.faker.slug()}}
         head_sha = other_apps_run["head_sha"]
 
@@ -389,7 +370,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_only_someone_else_left_a_review_on_the_head__Then_reviewed(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         reviews = [self._review(commit_id=head_sha, login=self.faker.user_name())]
 
@@ -417,7 +398,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_the_description_opts_out__Then_reviewed_and_opted_out(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         pr_description = f"{self.faker.paragraph()}\n\n@coderabbitai ignore\n"
 
@@ -434,12 +415,12 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_is_still_answering_the_users_reply_in_a_thread__Then_running_waiting_on_that_reply(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         users_reply = self._reply(author=self.faker.user_name())
         answering: ReplyReaction = {
             "reply_id": users_reply["id"],
-            "reactor": _CODERABBIT_LOGIN,
+            "reactor": CODERABBIT_LOGIN,
             "content": "eyes",
             "created_at": self.faker.iso8601(),
         }
@@ -465,9 +446,9 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_replied_after_the_user_in_a_thread_now_resolved__Then_reviewed_listing_that_reply_to_read(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
-        reviewers_reply = self._reply(author=_CODERABBIT_LOGIN)
+        reviewers_reply = self._reply(author=CODERABBIT_LOGIN)
         to_read: ToRead = {
             "id": reviewers_reply["id"],
             "url": reviewers_reply["url"],
@@ -491,7 +472,7 @@ class TestComputeVerdict:
                 "thread_id": thread["id"],
                 "url": reviewers_reply["url"],
                 "reply_id": reviewers_reply["id"],
-                "author": _CODERABBIT_LOGIN,
+                "author": CODERABBIT_LOGIN,
                 "body_text": reviewers_reply["body_text"],
                 "created_at": reviewers_reply["created_at"],
             }
@@ -514,7 +495,7 @@ class TestComputeVerdict:
                 "id": comment["id"],
                 "type": "issues/comments",
                 "url": comment["url"],
-                "author": _CODERABBIT_LOGIN,
+                "author": CODERABBIT_LOGIN,
                 "body_text": comment["body_text"],
                 "created_at": comment["created_at"],
                 "updated_at": comment["updated_at"],
@@ -558,7 +539,7 @@ class TestComputeVerdict:
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_left_a_review_body_and_an_inline_thread_after_the_head_commit__Then_check_completed_and_newer_texts_lists_only_the_body(
         self,
     ):
-        check_runs = _recorded_check_runs("success")
+        check_runs = recorded_check_runs("success")
         head_sha = check_runs[0]["head_sha"]
         after_the_head_commit = self.head_commit_moment + _GITHUB_TIME_RESOLUTION
         review_body: Thread = {**self._reviewers_comment(updated_at=after_the_head_commit), "type": "pulls/reviews"}
@@ -567,7 +548,7 @@ class TestComputeVerdict:
         result = compute_verdict(
             pull_request=self._pull_request(head_sha=head_sha),
             check_runs=check_runs,
-            reviews=[self._review(commit_id=head_sha, login=_CODERABBIT_LOGIN)],
+            reviews=[self._review(commit_id=head_sha, login=CODERABBIT_LOGIN)],
             threads=[inline_thread, review_body],
         )
 
@@ -586,7 +567,7 @@ class TestReportJson:
         repo = f"{faker.user_name()}/{faker.slug()}"
         pr_number = faker.random_int()
         head_sha = faker.sha1()
-        head_committed_at = _github_time(faker.date_time(tzinfo=UTC))
+        head_committed_at = github_time(faker.date_time(tzinfo=UTC))
         timed_out = faker.pybool()
         result = VerdictResult(
             verdict=random.choice(list(Verdict)),

@@ -1,10 +1,50 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
+"""Wait for the AI reviewer on a PR's head commit, then print one line of JSON saying what came of it.
+
+Meant to run as a background command, so the caller gets one notification when there is something to act on instead of
+polling for it. The reviewer is CodeRabbit for now, recognized by its GitHub App.
+
+The verdict comes only from structured signals: the reviewer's check run on the head, its reviews, and which threads
+pr-comments' read.py counts as open. The reviewer's wording is never interpreted, since it changes without notice, and
+a misread one would pass a head nobody reviewed. Its texts are handed over as they are, for the agent to judge.
+
+`verdict`, first match wins:
+
+- running (exit 1): the deadline passed with the check run on the head unfinished, or with the reviewer's reaction
+  still announcing an answer to the current user's last reply in a thread. `waiting_on` says which. Until the deadline
+  either one just keeps the script waiting.
+- flagged (exit 1): something on the PR awaits an answer from the current user, whoever wrote it and whichever commit
+  it is about; `open_threads` lists it.
+- reviewed (exit 0): the check run on the head succeeded, nothing is open, and the reviewer left no review on the head,
+  which is how it reports having found nothing.
+- check_completed (exit 1): the check run on the head finished and nothing is open, yet that doesn't show a review
+  without findings: it ended some other way (rate limited, paused, cancelled), or there is a review of the head whose
+  text was marked read. Not a pass: read the check run's title and summary in `reviewers`, and `newer_texts`.
+- ignored (exit 0): no check run appeared on the head within the grace window, and the PR's description opts out.
+- no_review_of_head (exit 1): no check run appeared on the head within the grace window. A repo without an AI reviewer
+  ends here too.
+
+Exit 2 means there is no verdict: nothing on stdout, and the error (gh failing, bad arguments) on stderr.
+
+Every key is always present. `newer_texts` is what the reviewer wrote or edited after the head commit, outside inline
+threads; `to_read` is replies in resolved threads that the current user hasn't answered. Neither affects the verdict.
+
+A push while it waits moves it on to the new head, with a grace window of its own; the deadline still counts from the
+start.
+"""
+
+import argparse
 import json
+import os
+import subprocess
+import sys
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Literal
 from typing import TypedDict
 
@@ -12,6 +52,14 @@ REVIEWER_APP_SLUG = "coderabbitai"
 # GitHub names an app's bot account after the app
 _REVIEWER_LOGIN = f"{REVIEWER_APP_SLUG}[bot]"
 REVIEWER_OPT_OUT = "@coderabbitai ignore"
+
+_READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comments" / "read.py"
+_GH_TIMEOUT_SECONDS = 30
+# gh's exit status when it has no credentials at all (`gh help exit-codes`)
+_GH_EXIT_AUTH_REQUIRED = 4
+_TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
+# argparse's own status for bad arguments, so every exit without a verdict has the same one
+_EXIT_NO_VERDICT = 2
 
 
 class Verdict(StrEnum):
@@ -21,6 +69,11 @@ class Verdict(StrEnum):
     RUNNING = "running"
     NO_REVIEW_OF_HEAD = "no_review_of_head"
     IGNORED = "ignored"
+
+
+_NOTHING_TO_ACT_ON = frozenset({Verdict.REVIEWED, Verdict.IGNORED})
+# a check run can still appear on the head, for as long as the grace window lasts
+_NO_CHECK_RUN_ON_THE_HEAD = frozenset({Verdict.NO_REVIEW_OF_HEAD, Verdict.IGNORED})
 
 
 class CheckRunApp(TypedDict):
@@ -372,3 +425,189 @@ def report_json(*, pull_request: PullRequest, timed_out: bool, result: VerdictRe
             "newer_texts": result.newer_texts,
         }
     )
+
+
+def _run_gh(args: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 # gh is the only executable, and every value is its own argument
+        ["gh", *args],  # noqa: S607 # whichever gh is on PATH
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=_GH_TIMEOUT_SECONDS,
+        env=env,
+    )
+
+
+class _Commit(TypedDict):
+    sha: str
+
+
+class _Repository(TypedDict):
+    full_name: str
+
+
+class _Base(TypedDict):
+    repo: _Repository
+
+
+class _PullRequestResponse(TypedDict):
+    body: str | None
+    head: _Commit
+    base: _Base
+
+
+class _Signature(TypedDict):
+    date: str
+
+
+class _CommitDetails(TypedDict):
+    committer: _Signature
+
+
+class _CommitResponse(TypedDict):
+    commit: _CommitDetails
+
+
+class _CheckRunsPage(TypedDict):
+    check_runs: list[CheckRun]
+
+
+# What json.loads returns is declared, not checked, to have GitHub's documented shape: checking it would take a library,
+# and the task runs this with a bare python3, so there is none.
+
+
+def _gh_api(path: str, *options: str) -> str:
+    """Return gh's answer, asked for with the stored login, or with the environment's token when none is stored.
+
+    gh itself prefers the token, but the GITHUB_TOKEN a codespace injects reaches only the codespace's own repository.
+    pr-comments' read.py chooses the same way.
+    """
+    args = ["api", path, *options]
+    env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
+    completed = _run_gh(args, env=env_without_tokens)
+    if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
+        completed = _run_gh(args, env=dict(os.environ))
+    completed.check_returncode()
+    return completed.stdout
+
+
+def _read_pull_request(*, repo: str | None, pr_number: int) -> PullRequest:
+    # gh fills the placeholders in from the current directory's checkout
+    repo_path = "{owner}/{repo}" if repo is None else repo
+    pull_request: _PullRequestResponse = json.loads(_gh_api(f"repos/{repo_path}/pulls/{pr_number}"))
+    full_name = pull_request["base"]["repo"]["full_name"]
+    description = pull_request["body"]
+    head_sha = pull_request["head"]["sha"]
+    head_commit: _CommitResponse = json.loads(_gh_api(f"repos/{full_name}/commits/{head_sha}"))
+    return PullRequest(
+        repo=full_name,
+        number=pr_number,
+        description="" if description is None else description,
+        head_sha=head_sha,
+        head_committed_at=head_commit["commit"]["committer"]["date"],
+    )
+
+
+def _read_threads(*, repo: str, pr_number: int) -> list[Thread]:
+    completed = subprocess.run(  # noqa: S603 # our own script, and every value is its own argument
+        [sys.executable, str(_READ_PR_COMMENTS), str(pr_number), "--repo", repo, "--all", "--include-bot-comments"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    threads: list[Thread] = json.loads(completed.stdout)
+    return threads
+
+
+def _current_verdict(pull_request: PullRequest) -> VerdictResult:
+    # read first: the reviewer posts its review a few seconds before its check run completes, so once the run shows as
+    # completed, every later read sees that review; read the other way round, the review could be missed
+    check_run_pages: list[_CheckRunsPage] = json.loads(
+        _gh_api(f"repos/{pull_request.repo}/commits/{pull_request.head_sha}/check-runs", "--paginate", "--slurp")
+    )
+    review_pages: list[list[Review]] = json.loads(
+        _gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}/reviews", "--paginate", "--slurp")
+    )
+    return compute_verdict(
+        pull_request=pull_request,
+        check_runs=[run for page in check_run_pages for run in page["check_runs"]],
+        reviews=[review for page in review_pages for review in page],
+        threads=_read_threads(repo=pull_request.repo, pr_number=pull_request.number),
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Limits:
+    grace_seconds: float
+    deadline_seconds: float
+    poll_seconds: float
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Outcome:
+    pull_request: PullRequest
+    result: VerdictResult
+    timed_out: bool
+
+
+def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
+    started = time.monotonic()
+    head_sha: str | None = None
+    head_first_seen = started
+    while True:
+        pull_request = _read_pull_request(repo=repo, pr_number=pr_number)
+        result = _current_verdict(pull_request)
+        now = time.monotonic()
+        if pull_request.head_sha != head_sha:
+            head_sha = pull_request.head_sha
+            head_first_seen = now
+        if result.verdict == Verdict.RUNNING:
+            wait_until = started + limits.deadline_seconds
+        elif result.verdict in _NO_CHECK_RUN_ON_THE_HEAD:
+            wait_until = head_first_seen + limits.grace_seconds
+        else:
+            return _Outcome(pull_request=pull_request, result=result, timed_out=False)
+        remaining_seconds = wait_until - now
+        if remaining_seconds <= 0:
+            timed_out = result.verdict == Verdict.RUNNING
+            return _Outcome(pull_request=pull_request, result=result, timed_out=timed_out)
+        time.sleep(min(limits.poll_seconds, remaining_seconds))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    _ = parser.add_argument("pr", type=int, help="PR number")
+    _ = parser.add_argument("--repo", help="OWNER/NAME of a repo other than the current checkout's")
+    _ = parser.add_argument("--poll-seconds", type=float, default=30, help="how long to wait between looks at the PR")
+    _ = parser.add_argument(
+        "--grace-minutes",
+        type=float,
+        default=10,
+        help="how long the reviewer's check run may take to appear on the head",
+    )
+    _ = parser.add_argument(
+        "--deadline-minutes", type=float, default=25, help="how long to wait for a reviewer that is still at work"
+    )
+    args = parser.parse_args()
+    try:
+        outcome = _wait(
+            repo=args.repo,
+            pr_number=args.pr,
+            limits=_Limits(
+                grace_seconds=args.grace_minutes * 60,
+                deadline_seconds=args.deadline_minutes * 60,
+                poll_seconds=args.poll_seconds,
+            ),
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        # a call that timed out can have no stderr
+        _ = sys.stderr.write("\n".join(str(part) for part in (e, e.stderr) if part is not None))
+        sys.exit(_EXIT_NO_VERDICT)
+    print(  # noqa: T201 # the verdict is the script's output
+        report_json(pull_request=outcome.pull_request, timed_out=outcome.timed_out, result=outcome.result)
+    )
+    sys.exit(0 if outcome.result.verdict in _NOTHING_TO_ACT_ON else 1)
+
+
+if __name__ == "__main__":
+    main()

@@ -8,18 +8,18 @@ import pytest
 import yaml
 from faker import Faker
 
+from ..fake_gh import FakeGh
+from ..fake_gh import make_fake_gh
+from ..fake_gh import make_missing_gh
 from .helpers import GITHUB_HOST
 from .helpers import HOOK_SCRIPT
 from .helpers import PROJECT_ROOT
 from .helpers import REMOTE_NAME
 from .helpers import WITHOUT_DOT_GIT
-from .helpers import FakeGh
 from .helpers import GitHubRepo
 from .helpers import Repos
 from .helpers import commit
 from .helpers import git
-from .helpers import make_fake_gh
-from .helpers import make_missing_gh
 from .helpers import make_repos
 from .helpers import move_base_on
 from .helpers import pull_request_entry
