@@ -16,7 +16,8 @@ a misread one would pass a head nobody reviewed. Its texts are handed over as th
   still announcing an answer to the current user's last reply in a thread. `waiting_on` says which. Until the deadline
   either one just keeps the script waiting.
 - flagged (exit 1): something on the PR awaits an answer from the current user, whoever wrote it and whichever commit
-  it is about; `open_threads` lists it.
+  it is about; `open_threads` lists it. While no check run is on the head yet, this waits out the grace window like the
+  last two below, so that an older thread doesn't end the wait before the review it is for has started.
 - reviewed (exit 0): the check run on the head succeeded, nothing is open, and the reviewer left no review on the head,
   which is how it reports having found nothing.
 - check_completed (exit 1): the check run on the head finished and nothing is open, yet that doesn't show a review
@@ -82,8 +83,6 @@ class Verdict(StrEnum):
 
 
 _NOTHING_TO_ACT_ON = frozenset({Verdict.REVIEWED, Verdict.IGNORED})
-# a check run can still appear on the head, for as long as the grace window lasts
-_NO_CHECK_RUN_ON_THE_HEAD = frozenset({Verdict.NO_REVIEW_OF_HEAD, Verdict.IGNORED})
 
 
 class CheckRunApp(TypedDict):
@@ -581,6 +580,13 @@ class _Outcome:
     timed_out: bool
 
 
+def _no_check_run_on_the_head(result: VerdictResult) -> bool:
+    for reviewer in result.reviewers:
+        if reviewer["check_run"] is not None:
+            return False
+    return True
+
+
 def _worth_another_try(*, error: CallFailedError, failed_polls: int, give_up_at: float) -> bool:
     if _NOT_FOUND_MARKER in str(error):
         return False
@@ -618,7 +624,7 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
             head_first_seen = now
         if result.verdict == Verdict.RUNNING:
             wait_until = started + limits.deadline_seconds
-        elif result.verdict in _NO_CHECK_RUN_ON_THE_HEAD:
+        elif _no_check_run_on_the_head(result):
             wait_until = head_first_seen + limits.grace_seconds
         else:
             return _Outcome(pull_request=pull_request, result=result, timed_out=False)

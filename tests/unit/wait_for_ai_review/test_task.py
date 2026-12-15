@@ -142,6 +142,32 @@ class TestWaitForAiReviewScript:
         assert completed.returncode == 0, completed.stderr
         assert json.loads(completed.stdout)["verdict"] == "reviewed"
 
+    def test_Given_a_thread_is_open_and_no_check_run_is_on_the_head_yet__When_one_appears_within_the_grace_window__Then_the_verdict_carries_it_with_that_thread(
+        self,
+    ):
+        thread_id = self.pull_request.add_inline_thread_of_coderabbits()
+        self.pull_request.respond_check_runs([], recorded_check_runs("success"))
+
+        completed = self._run(*_POLL_AT_ONCE)
+
+        assert completed.returncode == 1, completed.stderr
+        report = json.loads(completed.stdout)
+        assert report["verdict"] == "flagged"
+        assert [thread["id"] for thread in report["open_threads"]] == [thread_id]
+        assert report["reviewers"][0]["check_run"]["conclusion"] == "success"
+
+    def test_Given_a_thread_is_open_and_no_check_run_ever_appears_on_the_head__When_the_grace_window_ends__Then_it_prints_flagged_without_a_check_run(
+        self,
+    ):
+        _ = self.pull_request.add_inline_thread_of_coderabbits()
+
+        completed = self._run(*_POLL_AT_ONCE, "--grace-minutes", "0")
+
+        assert completed.returncode == 1, completed.stderr
+        report = json.loads(completed.stdout)
+        assert report["verdict"] == "flagged"
+        assert report["reviewers"][0]["check_run"] is None
+
     def test_Given_no_check_run_ever_appears_on_the_head__When_the_grace_window_ends_long_before_the_deadline__Then_it_prints_no_review_of_head_not_timed_out_and_exits_1(
         self,
     ):
