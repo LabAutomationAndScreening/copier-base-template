@@ -1518,7 +1518,12 @@ def _pr_status(*, repo: str, pr: str) -> dict[str, Any]:
         "head": view["headRefOid"],
         "checks": {"passed": len(checks["passed"]), "pending": checks["pending"], "failed": checks["failed"]},
         "reviewer_checks": {
-            reviewer: {"status": run["status"], "conclusion": run["conclusion"], "title": run["output"]["title"]}
+            reviewer: {
+                "status": run["status"],
+                "conclusion": run["conclusion"],
+                "title": run["output"]["title"],
+                "started_at": run["started_at"],
+            }
             for reviewer, run in reviewer_runs.items()
         },
         "to_answer": to_answer,

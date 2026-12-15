@@ -435,7 +435,7 @@ For each repo:
      limit doesn't hold back its thread replies, though: read those as they come.
    - Anything else: ask for a review (for CodeRabbit, a `@coderabbitai full review` comment, posted
      with pr-comments' Post), then start the watch again once the reviewer's new check run has
-     replaced the finished one, which `$BP status` shows.
+     replaced the finished one, which `$BP status` shows: its `started_at` is later than your request.
 
    Record each head as `reviewed`, settled or waived in that repo's bd notes.
 
