@@ -259,6 +259,12 @@ First collect every verifier's result. If some are still running, say so and rep
 
 If any reply was disputed, ask whether to go through the disputed threads now, listing each finding and the objection in one line. On yes, re-run [Step 2](#step-2-fetch-pr-comments), since they're back in its output, and continue from Step 2b.
 
+When the run pushed commits or answered an AI reviewer such as CodeRabbit, that reviewer may now review the new head or answer back. Unless another skill started this run (it does its own waiting), offer to wait for it. On yes, run `task wait-for-ai-review PR=<pr_number> [REPO=<OWNER/NAME>]` as a background command, with `REPO` when `--checkout` was given, and never poll by hand. It prints its verdict as one line of JSON:
+- `flagged`: re-run [Step 2](#step-2-fetch-pr-comments) and continue from Step 2b.
+- `reviewed` or `ignored`: say so; nothing is left to do.
+- `check_completed`: the check run's `conclusion` tells two cases apart. `success`: the head was reviewed, and everything that review raised has been answered or marked read, so say so; nothing is left to do. Anything else: the head wasn't reviewed, so tell the user why, from the check run's title and summary.
+- anything else, or an error instead of JSON: the head's review isn't in. Tell the user what it says.
+
 ## Guidelines
 
 - Never make changes or post replies the user hasn't approved. The only exceptions are the verifier's verdicts ([Step 4b](#step-4b-verify-replies-to-ai-review-findings)) and the thumbs up that marks a review body read ([Step 2b](#step-2b-triage--read-every-comment-before-deciding-on-any)).
