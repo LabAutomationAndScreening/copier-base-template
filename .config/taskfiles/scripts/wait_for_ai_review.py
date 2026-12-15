@@ -56,6 +56,8 @@ REVIEWER_OPT_OUT = "@coderabbitai ignore"
 
 _READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comments" / "read.py"
 _GH_TIMEOUT_SECONDS = 30
+# read.py limits each of its own gh calls, but makes one more per thread a bot may have reacted in, one after another
+_READ_THREADS_TIMEOUT_SECONDS = 300
 _GH_CALL_FAILED = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
 # a blip in GitHub or the network shouldn't end a long wait
 MAX_CONSECUTIVE_FAILED_POLLS = 5
@@ -531,6 +533,7 @@ def _read_threads(*, repo: str, pr_number: int) -> list[Thread]:
         check=True,
         capture_output=True,
         text=True,
+        timeout=_READ_THREADS_TIMEOUT_SECONDS,
     )
     threads: list[Thread] = json.loads(completed.stdout)
     return threads
