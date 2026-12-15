@@ -655,15 +655,17 @@ def add_repo_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-# git obeys these over the current directory when it looks for the repository, its index and its objects. `git rev-parse
-# --local-env-vars` lists GIT_CONFIG_* too, left out here because those can carry the credential settings a fetch needs.
-_GIT_REPOSITORY_VARIABLES = (
+# git obeys the GIT_ ones over the current directory when it looks for the repository, its index and its objects, and gh
+# obeys GH_REPO over the origin remote. `git rev-parse --local-env-vars` lists GIT_CONFIG_* too, left out here because
+# those can carry the credential settings a fetch needs.
+_REPOSITORY_VARIABLES = (
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_COMMON_DIR",
     "GIT_INDEX_FILE",
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GH_REPO",
 )
 
 
@@ -673,14 +675,14 @@ def enter_checkout(checkout: Path | None) -> None:
     A caller such as the backport-copier-change skill works on a PR in another repo, cloned under its scratchpad. The
     scripts still run from the originating repo, since that clone may carry an older copy of them, or none. Child
     processes inherit the new directory, so the scripts a script runs act on the checkout too. Variables that point git
-    at another repository, such as the GIT_DIR git sets for its hooks, are dropped, since they would win over it.
+    or gh at another repository, such as the GIT_DIR git sets for its hooks, are dropped, since they would win over it.
     """
     if checkout is None:
         return
     if not checkout.is_dir():
         _ = sys.stderr.write(f"--checkout {checkout} is not a directory\n")
         sys.exit(1)
-    for name in _GIT_REPOSITORY_VARIABLES:
+    for name in _REPOSITORY_VARIABLES:
         _ = os.environ.pop(name, None)
     os.chdir(checkout)
 
