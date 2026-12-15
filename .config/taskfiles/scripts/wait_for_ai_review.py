@@ -39,6 +39,7 @@ start.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -52,7 +53,9 @@ from typing import TypedDict
 REVIEWER_APP_SLUG = "coderabbitai"
 # GitHub names an app's bot account after the app
 _REVIEWER_LOGIN = f"{REVIEWER_APP_SLUG}[bot]"
-REVIEWER_OPT_OUT = "@coderabbitai ignore"
+# the same rule as `ignored` in the backport-copier-change skill's ai_reviewers/coderabbit.py, so that skill never pauses
+# a reviewer this says was told to skip the PR
+_REVIEWER_OPT_OUT = re.compile(r"@coderabbitai\s+ignore\b", re.IGNORECASE)
 
 _READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comments" / "read.py"
 _GH_TIMEOUT_SECONDS = 30
@@ -251,7 +254,7 @@ class VerdictResult:
 
 
 def _opted_out(pr_description: str) -> bool:
-    if REVIEWER_OPT_OUT in pr_description:
+    if _REVIEWER_OPT_OUT.search(pr_description) is not None:
         return True
     return False
 

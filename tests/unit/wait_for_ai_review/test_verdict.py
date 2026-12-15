@@ -397,6 +397,37 @@ class TestComputeVerdict:
 
         assert result.verdict == Verdict.IGNORED
 
+    @pytest.mark.parametrize(
+        "opt_out",
+        [
+            pytest.param("@CodeRabbitAI Ignore", id="other-capitals"),
+            pytest.param("@coderabbitai  ignore", id="more-than-one-space"),
+        ],
+    )
+    def test_Given_no_check_run_is_on_the_head__When_the_description_opts_out_in_another_spelling__Then_ignored(
+        self, opt_out: str
+    ):
+        result = compute_verdict(
+            pull_request=self._pull_request(description=f"{self.faker.paragraph()}\n\n{opt_out}\n"),
+            check_runs=[],
+            reviews=[],
+            threads=[],
+        )
+
+        assert result.verdict == Verdict.IGNORED
+
+    def test_Given_no_check_run_is_on_the_head__When_the_description_only_has_a_longer_word_starting_with_the_opt_out__Then_no_review_of_head(
+        self,
+    ):
+        result = compute_verdict(
+            pull_request=self._pull_request(description="This PR changes what @coderabbitai ignored before."),
+            check_runs=[],
+            reviews=[],
+            threads=[],
+        )
+
+        assert result.verdict == Verdict.NO_REVIEW_OF_HEAD
+
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_the_description_opts_out__Then_reviewed_and_opted_out(
         self,
     ):
