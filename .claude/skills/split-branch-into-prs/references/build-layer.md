@@ -102,7 +102,8 @@ something new, tell the user, and offer to go through them with `/address-pr-com
 threads to check, which the verdict doesn't count, but only the newest reply of each: read the whole thread
 (pr-comments' Read with `--thread <thread_id>`) and every reply after the user's last one. A `flagged` whose `check_run`
 in `reviewers` is null means the review you asked for hasn't started: tell the user that too, and run the task again
-once the threads are handled. If there is still no check run then, tell the user and stop waiting.
+once the threads are handled. If there is still no check run then, or the verdict is `no_review_of_head` (no check run,
+and nothing open to handle first), tell the user the review hasn't started and stop waiting.
 
 ## 8. Point out the interim spots
 
