@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -9,6 +8,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 import yaml
+
+from ..fake_gh import FakeGh
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 HOOK_SCRIPT = PROJECT_ROOT / ".config" / "hooks" / "check_pr_branch_up_to_date.py"
@@ -36,23 +37,6 @@ _GIT_ENV = os.environ | {
     "GIT_COMMITTER_NAME": "test",
     "GIT_COMMITTER_EMAIL": "test@example.com",
 }
-
-# Stands in for the GitHub CLI: records each call's arguments, then answers with the response the test registered for
-# exactly those arguments, or fails as gh does for anything unregistered.
-_FAKE_GH = """#!{python}
-import json, os, pathlib, sys
-state = pathlib.Path(os.environ["FAKE_GH_DIR"])
-with (state / "calls.jsonl").open("a") as calls:
-    calls.write(json.dumps(sys.argv[1:]) + "\\n")
-responses = json.loads((state / "responses.json").read_text())
-response = responses.get(json.dumps(sys.argv[1:]))
-if response is None:
-    sys.stderr.write("fake gh: no response registered for " + " ".join(sys.argv[1:]) + "\\n")
-    sys.exit(1)
-sys.stdout.write(response["stdout"])
-sys.stderr.write(response["stderr"])
-sys.exit(response["exit_code"])
-"""
 
 
 def git(*args: str, cwd: Path) -> str:
@@ -152,48 +136,6 @@ def move_base_on(repos: Repos) -> str:
     tip = commit(repo=repos.other, message="base moved on")
     _ = git("push", REMOTE_NAME, repos.base, cwd=repos.other)
     return tip
-
-
-@dataclass(frozen=True)
-class FakeGh:
-    path: str
-    state_dir: Path
-
-    def respond(self, *, args: list[str], stdout: str = "", stderr: str = "", exit_code: int = 0) -> None:
-        responses_file = self.state_dir / "responses.json"
-        responses = json.loads(responses_file.read_text(encoding="utf-8"))
-        responses[json.dumps(args)] = {"stdout": stdout, "stderr": stderr, "exit_code": exit_code}
-        _ = responses_file.write_text(json.dumps(responses), encoding="utf-8")
-
-    def calls(self) -> list[list[str]]:
-        calls_file = self.state_dir / "calls.jsonl"
-        if not calls_file.exists():
-            return []
-        return [json.loads(line) for line in calls_file.read_text(encoding="utf-8").splitlines()]
-
-
-def make_fake_gh(*, root: Path) -> FakeGh:
-    bin_dir = root / "fake-bin"
-    state_dir = root / "fake-gh"
-    bin_dir.mkdir()
-    state_dir.mkdir()
-    gh = bin_dir / "gh"
-    _ = gh.write_text(_FAKE_GH.format(python=sys.executable), encoding="utf-8")
-    gh.chmod(0o755)
-    _ = (state_dir / "responses.json").write_text("{}", encoding="utf-8")
-    return FakeGh(path=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", state_dir=state_dir)
-
-
-def make_missing_gh(*, root: Path) -> FakeGh:
-    """Return a FakeGh whose PATH holds only git, so the hook finds no `gh` at all."""
-    bin_dir = root / "git-only-bin"
-    state_dir = root / "fake-gh"
-    bin_dir.mkdir()
-    state_dir.mkdir()
-    git_path = shutil.which("git")
-    assert git_path is not None
-    (bin_dir / "git").symlink_to(git_path)
-    return FakeGh(path=str(bin_dir), state_dir=state_dir)
 
 
 def run_hook(  # noqa: PLR0913 # one argument per value pre-commit hands a pre-push hook
