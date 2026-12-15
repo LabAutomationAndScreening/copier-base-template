@@ -958,8 +958,9 @@ SECONDS_PER_MINUTE = 60
 # the conclusions wait_for_ci.py (.config/taskfiles/scripts/) counts as a failed job, so the breakdown lists the jobs
 # its verdict failed on and no others, such as a neutral one
 FAILED_JOB_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out", "startup_failure", "action_required", "stale"})
-# a waiting task stops polling at its deadline, but the gh calls of the poll it started just before can still be running
-TASK_OVERRUN_SECONDS = 300
+# a waiting task stops polling at its deadline, but the gh calls of the poll it started just before can still be running:
+# in wait_for_ai_review.py that is up to 5 minutes for read.py and 30 seconds for each of its other calls
+TASK_OVERRUN_SECONDS = 600
 
 
 def _run_waiting_task(*, task: str, variables: dict[str, str], timeout: float) -> subprocess.CompletedProcess[str]:
@@ -979,7 +980,7 @@ def _run_waiting_task(*, task: str, variables: dict[str, str], timeout: float) -
             timeout=timeout + TASK_OVERRUN_SECONDS,
         )
     except subprocess.TimeoutExpired as e:
-        raise FailError(f"{' '.join(cmd)} was still running {TASK_OVERRUN_SECONDS}s past its deadline") from e
+        raise TransientError(f"{' '.join(cmd)} was still running {TASK_OVERRUN_SECONDS}s past its deadline") from e
     if not completed.stdout.strip():
         message = f"{' '.join(cmd)} printed no result:\n{completed.stderr.strip()}"
         if "HTTP 404" in completed.stderr:
