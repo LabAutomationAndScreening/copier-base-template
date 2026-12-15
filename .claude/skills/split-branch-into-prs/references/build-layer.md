@@ -97,9 +97,12 @@ polling loop of your own, and carry on with the steps below. Its output is one l
 what its exit code means. A `check_completed` whose check run (`completed_at` in `reviewers`) finished before you asked
 for the review is about the earlier skip, and the task gives the same answer until the new review's check run replaces
 that one. So wait a minute (a background `sleep 60`) before running it again, and after the third such answer tell the
-user the review hasn't started. When it lists open threads (`open_threads`), or a reply in a resolved thread that
-raises something new (`to_read`, which the verdict doesn't count), tell the user, and offer to go through them with
-`/address-pr-comments`.
+user the review hasn't started. When it lists open threads (`open_threads`), or a reply in a resolved thread raises
+something new, tell the user, and offer to go through them with `/address-pr-comments`. `to_read` lists the resolved
+threads to check, which the verdict doesn't count, but only the newest reply of each: read the whole thread
+(pr-comments' Read with `--thread <thread_id>`) and every reply after the user's last one. A `flagged` whose `check_run`
+in `reviewers` is null means the review you asked for hasn't started: tell the user that too, and run the task again
+once the threads are handled. If there is still no check run then, tell the user and stop waiting.
 
 ## 8. Point out the interim spots
 
