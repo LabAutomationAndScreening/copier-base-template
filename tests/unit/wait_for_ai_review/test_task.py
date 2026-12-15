@@ -397,6 +397,20 @@ class TestWaitForAiReviewScript:
         assert error in completed.stderr
         assert self.fake_gh.calls() == [self.pull_request.pull_request_args]
 
+    def test_Given_the_time_limits_end_before_the_next_poll_is_due__When_gh_fails_on_a_call__Then_it_looks_once_more_as_they_end(
+        self,
+    ):
+        limit_minutes = str(1 / 60)
+        longer_than_the_test_may_take = "600"
+        self.fake_gh.respond(args=self.pull_request.pull_request_args, stderr=self.faker.sentence(), exit_code=1)
+
+        completed = self._run(
+            "--poll-seconds", longer_than_the_test_may_take, "--grace-minutes", "0", "--deadline-minutes", limit_minutes
+        )
+
+        assert completed.returncode == _EXIT_NO_VERDICT
+        assert self.fake_gh.calls() == [self.pull_request.pull_request_args] * 2
+
     def test_When_github_does_not_find_the_pull_request__Then_it_exits_2_with_ghs_error_after_the_first_poll(self):
         error = "gh: Not Found (HTTP 404)"
         self.fake_gh.respond(args=self.pull_request.pull_request_args, stderr=error, exit_code=1)

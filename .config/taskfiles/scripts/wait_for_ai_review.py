@@ -615,7 +615,8 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
             failed_polls += 1
             if not _worth_another_try(error=e, failed_polls=failed_polls, give_up_at=give_up_on_failures_at):
                 raise
-            time.sleep(limits.poll_seconds)
+            # the last look starts when the limits end at the latest
+            time.sleep(min(limits.poll_seconds, max(0.0, give_up_on_failures_at - time.monotonic())))
             continue
         failed_polls = 0
         now = time.monotonic()
