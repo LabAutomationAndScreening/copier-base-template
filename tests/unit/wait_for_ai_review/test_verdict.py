@@ -53,6 +53,9 @@ class TestComputeVerdict:
     def _review(self, *, commit_id: str, login: str) -> Review:
         return {"user": {"login": login}, "commit_id": commit_id}
 
+    def _review_by_a_deleted_account(self, *, commit_id: str) -> Review:
+        return {"user": None, "commit_id": commit_id}
+
     def _thread(
         self,
         *,
@@ -368,6 +371,19 @@ class TestComputeVerdict:
         )
 
         assert result.verdict == Verdict.NO_REVIEW_OF_HEAD
+
+    def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_only_an_account_since_deleted_left_a_review_on_the_head__Then_reviewed(
+        self,
+    ):
+        check_runs = recorded_check_runs("success")
+        head_sha = check_runs[0]["head_sha"]
+        reviews = [self._review_by_a_deleted_account(commit_id=head_sha)]
+
+        result = compute_verdict(
+            pull_request=self._pull_request(head_sha=head_sha), check_runs=check_runs, reviews=reviews, threads=[]
+        )
+
+        assert result.verdict == Verdict.REVIEWED
 
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_only_someone_else_left_a_review_on_the_head__Then_reviewed(
         self,

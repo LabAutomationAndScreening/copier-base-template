@@ -110,7 +110,8 @@ class ReviewUser(TypedDict):
 
 
 class Review(TypedDict):
-    user: ReviewUser
+    # null when the account was deleted
+    user: ReviewUser | None
     commit_id: str
 
 
@@ -367,6 +368,8 @@ def _newer_texts(*, threads: list[Thread], head_committed_at: str) -> list[Newer
 
 def _left_a_review_on_the_head(*, reviews: list[Review], head_sha: str) -> bool:
     for review in reviews:
+        if review["user"] is None:
+            continue
         if review["user"]["login"] != _REVIEWER_LOGIN:
             continue
         if review["commit_id"] == head_sha:
