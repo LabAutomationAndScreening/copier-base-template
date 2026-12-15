@@ -58,6 +58,7 @@ class TestComputeVerdict:
         *,
         is_open: bool,
         replies: list[Reply] | None = None,
+        settled_by_reaction: ReplyReaction | None = None,
         reviewer_answering: ReplyReaction | None = None,
         to_read: ToRead | None = None,
     ) -> Thread:
@@ -72,6 +73,7 @@ class TestComputeVerdict:
             "updated_at": github_time(self.faker.date_time(tzinfo=UTC)),
             "open": is_open,
             "replies": [] if replies is None else replies,
+            "settled_by_reaction": settled_by_reaction,
             "reviewer_answering": reviewer_answering,
             "to_read": to_read,
         }
@@ -442,6 +444,33 @@ class TestComputeVerdict:
                 "reply_url": users_reply["url"],
             }
         ]
+
+    def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_settled_the_users_reply_after_announcing_an_answer_to_it__Then_reviewed(
+        self,
+    ):
+        check_runs = recorded_check_runs("success")
+        users_reply = self._reply(author=self.faker.user_name())
+        announcing: ReplyReaction = {
+            "reply_id": users_reply["id"],
+            "reactor": CODERABBIT_LOGIN,
+            "content": "eyes",
+            "created_at": self.faker.iso8601(),
+        }
+        thread = self._thread(
+            is_open=False,
+            replies=[users_reply],
+            settled_by_reaction={**announcing, "content": "rocket"},
+            reviewer_answering=announcing,
+        )
+
+        result = compute_verdict(
+            pull_request=self._pull_request(head_sha=check_runs[0]["head_sha"]),
+            check_runs=check_runs,
+            reviews=[],
+            threads=[thread],
+        )
+
+        assert result.verdict == Verdict.REVIEWED
 
     def test_Given_the_reviewers_check_run_on_the_head_succeeded__When_it_replied_after_the_user_in_a_thread_now_resolved__Then_reviewed_listing_that_reply_to_read(
         self,

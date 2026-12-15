@@ -150,6 +150,7 @@ class Thread(TypedDict):
     updated_at: str
     open: bool
     replies: list[Reply]
+    settled_by_reaction: ReplyReaction | None
     reviewer_answering: ReplyReaction | None
     to_read: ToRead | None
 
@@ -284,6 +285,9 @@ def _waiting_on(*, reviewer_run: CheckRun | None, threads: list[Thread]) -> list
             waiting_on.append({"kind": "check_run", "reviewer": REVIEWER_APP_SLUG})
     for thread in threads:
         if thread["reviewer_answering"] is None:
+            continue
+        # it left both reactions: it announced an answer, then settled the reply without writing one
+        if thread["settled_by_reaction"] is not None:
             continue
         waiting_on.append(
             {
