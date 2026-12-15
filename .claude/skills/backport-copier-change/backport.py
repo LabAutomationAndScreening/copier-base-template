@@ -981,7 +981,11 @@ def _run_waiting_task(*, task: str, variables: dict[str, str], timeout: float) -
     except subprocess.TimeoutExpired as e:
         raise FailError(f"{' '.join(cmd)} was still running {TASK_OVERRUN_SECONDS}s past its deadline") from e
     if not completed.stdout.strip():
-        raise FailError(f"{' '.join(cmd)} printed no result:\n{completed.stderr.strip()}")
+        message = f"{' '.join(cmd)} printed no result:\n{completed.stderr.strip()}"
+        if "HTTP 404" in completed.stderr:
+            raise FailError(message)
+        # review-watch looks once a minute, and a look doesn't try again by itself, so one failed look isn't the end
+        raise TransientError(message)
     return completed
 
 

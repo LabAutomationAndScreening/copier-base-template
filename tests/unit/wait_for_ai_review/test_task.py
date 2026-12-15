@@ -359,6 +359,18 @@ class TestWaitForAiReviewScript:
         assert completed.returncode == 0, completed.stderr
         assert json.loads(completed.stdout)["verdict"] == "reviewed"
 
+    def test_Given_the_grace_window_and_the_deadline_have_passed__When_gh_fails_on_a_call__Then_it_exits_2_with_ghs_error_without_trying_again(
+        self,
+    ):
+        error = self.faker.sentence()
+        self.fake_gh.respond(args=self.pull_request.pull_request_args, stderr=error, exit_code=1)
+
+        completed = self._run(*_POLL_AT_ONCE, "--grace-minutes", "0", "--deadline-minutes", "0")
+
+        assert completed.returncode == _EXIT_NO_VERDICT
+        assert error in completed.stderr
+        assert self.fake_gh.calls() == [self.pull_request.pull_request_args]
+
     def test_When_github_does_not_find_the_pull_request__Then_it_exits_2_with_ghs_error_after_the_first_poll(self):
         error = "gh: Not Found (HTTP 404)"
         self.fake_gh.respond(args=self.pull_request.pull_request_args, stderr=error, exit_code=1)

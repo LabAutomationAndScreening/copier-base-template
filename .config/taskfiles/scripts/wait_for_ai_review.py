@@ -27,7 +27,7 @@ a misread one would pass a head nobody reviewed. Its texts are handed over as th
   ends here too.
 
 Exit 2 means there is no verdict: nothing on stdout, and the error (gh failing, bad arguments) on stderr. A few polls
-in a row may fail before it comes to that, unless GitHub says the PR or repo isn't there.
+in a row may fail before it comes to that, unless GitHub says the PR or repo isn't there or both time limits have passed.
 
 Every key is always present. `newer_texts` is what the reviewer wrote or edited after the head commit, outside inline
 threads; `to_read` is replies in resolved threads that the current user hasn't answered. Neither affects the verdict.
@@ -581,10 +581,22 @@ class _Outcome:
     timed_out: bool
 
 
+def _worth_another_try(*, error: CallFailedError, failed_polls: int, give_up_at: float) -> bool:
+    if _NOT_FOUND_MARKER in str(error):
+        return False
+    if failed_polls >= MAX_CONSECUTIVE_FAILED_POLLS:
+        return False
+    if time.monotonic() >= give_up_at:
+        # each try can take minutes when calls hang, so trying on would carry the wait far past its limits
+        return False
+    return True
+
+
 def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
     started = time.monotonic()
     head_sha: str | None = None
     head_first_seen = started
+    give_up_on_failures_at = started + max(limits.grace_seconds, limits.deadline_seconds)
     failed_polls = 0
     while True:
         try:
@@ -594,10 +606,8 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
                 # what this poll read is about a commit a push has replaced, so it says nothing about the new one
                 continue
         except CallFailedError as e:
-            if _NOT_FOUND_MARKER in str(e):
-                raise
             failed_polls += 1
-            if failed_polls >= MAX_CONSECUTIVE_FAILED_POLLS:
+            if not _worth_another_try(error=e, failed_polls=failed_polls, give_up_at=give_up_on_failures_at):
                 raise
             time.sleep(limits.poll_seconds)
             continue
