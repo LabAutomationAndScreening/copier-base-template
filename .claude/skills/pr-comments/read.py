@@ -523,7 +523,9 @@ def _review_body_to_answer(*, review: dict[str, Any], current_user: str) -> bool
         return False
     if _login_from_comment(review) == current_user:
         return False
-    return bool(strip_markup(review.get("body") or ""))
+    if strip_markup(review.get("body") or "") == "":
+        return False
+    return True
 
 
 def _all_review_bodies(

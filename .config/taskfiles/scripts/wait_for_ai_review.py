@@ -95,8 +95,6 @@ class CheckRunOutput(TypedDict):
 
 
 class CheckRun(TypedDict):
-    """A check run as GitHub's REST API lists it for a commit, with the fields the verdict reads."""
-
     head_sha: str
     status: str
     conclusion: str | None
@@ -112,8 +110,6 @@ class ReviewUser(TypedDict):
 
 
 class Review(TypedDict):
-    """A pull request review as GitHub's REST API lists it, with the fields the verdict reads."""
-
     user: ReviewUser
     commit_id: str
 
@@ -141,8 +137,6 @@ class ToRead(TypedDict):
 
 
 class Thread(TypedDict):
-    """A thread or comment as pr-comments' read.py lists it, with the fields the verdict reads."""
-
     id: int
     type: str
     url: str
@@ -165,8 +159,6 @@ class LastComment(TypedDict):
 
 
 class OpenThread(TypedDict):
-    """An open thread as the verdict lists it: enough to tell what it is, with the whole thread left to read.py."""
-
     id: int
     type: str
     url: str
@@ -441,7 +433,7 @@ def report_json(*, pull_request: PullRequest, timed_out: bool, result: VerdictRe
 
 
 class CallFailedError(Exception):
-    """A gh call, or the run of pr-comments' read.py, exited with an error or took too long."""
+    pass
 
 
 def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
