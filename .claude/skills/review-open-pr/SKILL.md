@@ -69,8 +69,9 @@ checkout may carry an older copy of these skills or none. Then:
 - In Step 5, follow `/post-review-findings`' own "Another repo's checkout" section too, except that its work files
   stay in `<work_dir>`.
 - When a run is resumed and its checkout is gone, as a clone in a scratchpad is after a `/clear`, clone the repo to a
-  new path, fetch as in Step 1, and update `checkout` in `run.json`. `<work_dir>/tree` then belongs to no repo: delete
-  the folder instead of running `git worktree remove`.
+  new path, fetch as in Step 1 plus the reviewed commit by its SHA, which a force-push since can have left off the
+  PR's branch, and update `checkout` in `run.json`. `<work_dir>/tree` then belongs to no repo: delete the folder
+  instead of running `git worktree remove`.
 
 ## Resuming an interrupted run
 

@@ -428,7 +428,7 @@ def map_line_between(*, path: str, line: int, from_commit: str, to_commit: str) 
     return map_line(hunks=parse_hunks(diff), line=line)
 
 
-def git(*args: str) -> subprocess.CompletedProcess[str]:
+def git(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 — git is the only executable, and every value is passed as a separate argument
         ["git", "-c", "core.quotepath=false", *args],  # noqa: S607 — git is expected on PATH
         capture_output=True,
@@ -436,6 +436,7 @@ def git(*args: str) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         check=False,
         timeout=GH_TIMEOUT_SECONDS,
+        env=env,
     )
 
 
@@ -455,6 +456,28 @@ class NotACommitError(ValueError):
         super().__init__(f"{sha!r} is not a commit SHA")
 
 
+def _fetch_commit(sha: str) -> None:
+    """Fetch a commit from origin, preferring the login `gh auth login` stored over the environment's tokens.
+
+    gh is git's credential helper and answers with GH_TOKEN or GITHUB_TOKEN when one is set, and the one a codespace
+    injects can't read another private repository (see `gh_run`). git doesn't say whether a fetch failed for lack of a
+    login, so any failure is tried again with the tokens, and when both fail the error gives both reasons.
+    """
+    fetch = ("fetch", "--quiet", "origin", sha)
+    if not _tokens_in_env():
+        _ = git_output(*fetch)
+        return
+    with_stored_login = git(*fetch, env=_without_tokens())
+    if with_stored_login.returncode == 0:
+        return
+    with_tokens = git(*fetch)
+    if with_tokens.returncode != 0:
+        raise RuntimeError(
+            f"git {' '.join(fetch)} failed with the stored login: {with_stored_login.stderr.strip()}\n"
+            f"and with the environment's token: {with_tokens.stderr.strip()}"
+        )
+
+
 def ensure_commit(sha: str) -> str:
     """Return the full SHA of a commit, fetching it from origin when it isn't available locally.
 
@@ -464,7 +487,7 @@ def ensure_commit(sha: str) -> str:
     if _COMMIT_SHA_RE.fullmatch(sha) is None:
         raise NotACommitError(sha=sha)
     if git("cat-file", "-e", f"{sha}^{{commit}}").returncode != 0:
-        _ = git_output("fetch", "--quiet", "origin", sha)
+        _fetch_commit(sha)
     return git_output("rev-parse", f"{sha}^{{commit}}").strip()
 
 
