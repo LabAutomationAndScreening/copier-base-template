@@ -347,7 +347,7 @@ class TestWaitForAiReviewScript:
         finished = recorded_check_runs("success")
         self.pull_request.respond_check_runs([in_progress(finished[0])], finished)
         self.fake_gh.fail_before_responding(
-            args=self.pull_request.pull_request_args,
+            args=self.pull_request.check_runs_args,
             stderr=self.faker.sentence(),
             failures_before_each=[most_failures_in_a_row, most_failures_in_a_row],
         )
@@ -367,3 +367,16 @@ class TestWaitForAiReviewScript:
         assert error in completed.stderr
         assert completed.stdout == ""
         assert self.fake_gh.calls() == [self.pull_request.pull_request_args]
+
+    def test_Given_the_reviewer_passed_the_head__When_a_push_moves_the_head_while_the_script_reads__Then_the_verdict_is_about_the_new_head(
+        self,
+    ):
+        self.pull_request.respond_check_runs(recorded_check_runs("success"))
+        self.pull_request.push_during_first_poll(recorded_check_runs("neutral"))
+
+        completed = self._run(*_POLL_AT_ONCE)
+
+        assert completed.returncode == 1, completed.stderr
+        report = json.loads(completed.stdout)
+        assert report["verdict"] == "check_completed"
+        assert report["head"] == self.pull_request.head_sha

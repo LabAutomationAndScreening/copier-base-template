@@ -97,13 +97,23 @@ class PullRequestOnGitHub:
 
     def push_after_first_poll(self, check_runs: list[CheckRun], *later_polls: list[CheckRun]) -> None:
         """Have the second and later polls find a new commit at the head, with `check_runs` and then `later_polls` on it."""
-        before = self.as_listed_by_github()
+        # a poll looks at the head twice: before it reads anything and after
+        self._push(looks_before_the_push=2)
+        self.respond_check_runs(check_runs, *later_polls)
+
+    def push_during_first_poll(self, check_runs: list[CheckRun]) -> None:
+        """Move the head to a new commit with `check_runs` on it while the first poll is reading the old head."""
+        self._push(looks_before_the_push=1)
+        self.respond_check_runs(check_runs)
+
+    def _push(self, *, looks_before_the_push: int) -> None:
+        before = json.dumps(self.as_listed_by_github())
         self.head_sha = self._faker.sha1()
         self._fake_gh.respond_in_turn(
-            args=self.pull_request_args, stdouts=[json.dumps(before), json.dumps(self.as_listed_by_github())]
+            args=self.pull_request_args,
+            stdouts=[*[before] * looks_before_the_push, json.dumps(self.as_listed_by_github())],
         )
         self._respond_head_commit()
-        self.respond_check_runs(check_runs, *later_polls)
 
     def _respond_head_commit(self) -> None:
         self._fake_gh.respond(

@@ -497,6 +497,13 @@ def _gh_api(path: str, *options: str) -> str:
     return completed.stdout
 
 
+def _head_moved(pull_request: PullRequest) -> bool:
+    now: _PullRequestResponse = json.loads(_gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}"))
+    if now["head"]["sha"] != pull_request.head_sha:
+        return True
+    return False
+
+
 def _read_pull_request(*, repo: str | None, pr_number: int) -> PullRequest:
     # gh fills the placeholders in from the current directory's checkout
     repo_path = "{owner}/{repo}" if repo is None else repo
@@ -565,6 +572,9 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
         try:
             pull_request = _read_pull_request(repo=repo, pr_number=pr_number)
             result = _current_verdict(pull_request)
+            if _head_moved(pull_request):
+                # what this poll read is about a commit a push has replaced, so it says nothing about the new one
+                continue
         except _GH_CALL_FAILED as e:
             if _NOT_FOUND_MARKER in str(e.stderr):
                 raise
