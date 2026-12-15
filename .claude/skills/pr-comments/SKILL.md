@@ -41,7 +41,8 @@ review body:
   `pulls/comments` (inline), `issues/comments` (top-level) or `pulls/reviews` (a review's own
   body, a person's or a bot's). A bot such as CodeRabbit can put findings there that have no inline
   thread (follow-ups, nitpicks, outside-diff comments), or only summarize its threads; the script
-  doesn't judge which, so read it.
+  doesn't judge which, so read it. It stays `open` until the current user replies to it or marks it
+  read (see Mark a review body read).
 - `url`, `author`, `author_is_bot`, `body`, `created_at`; `updated_at`, when it was last changed (a bot
   can edit its summary comment in place instead of posting a new one); `body_text`, the body with the
   reviewer's block of instructions for AI agents, HTML comments and HTML tags removed, code spans
