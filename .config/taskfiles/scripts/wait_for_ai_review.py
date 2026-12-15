@@ -61,7 +61,6 @@ _READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comme
 _GH_TIMEOUT_SECONDS = 30
 # read.py limits each of its own gh calls, but makes one more per thread a bot may have reacted in, one after another
 _READ_THREADS_TIMEOUT_SECONDS = 300
-_GH_CALL_FAILED = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
 # a blip in GitHub or the network shouldn't end a long wait
 MAX_CONSECUTIVE_FAILED_POLLS = 5
 # what gh prints when the PR or repo doesn't exist, or the credentials can't see it, which no retry fixes
@@ -442,15 +441,23 @@ def report_json(*, pull_request: PullRequest, timed_out: bool, result: VerdictRe
     )
 
 
-def _run_gh(args: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 # gh is the only executable, and every value is its own argument
-        ["gh", *args],  # noqa: S607 # whichever gh is on PATH
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=_GH_TIMEOUT_SECONDS,
-        env=env,
-    )
+class CallFailedError(Exception):
+    """A gh call, or the run of pr-comments' read.py, exited with an error or took too long."""
+
+
+def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(  # noqa: S603 # gh and our own script are the only executables, and every value is its own argument
+            args, check=False, capture_output=True, text=True, timeout=timeout_seconds, env=env
+        )
+    except subprocess.TimeoutExpired as e:
+        raise CallFailedError(str(e)) from e
+
+
+def _output(completed: subprocess.CompletedProcess[str]) -> str:
+    if completed.returncode != 0:
+        raise CallFailedError(f"{completed.args} exited with {completed.returncode}:\n{completed.stderr}")
+    return completed.stdout
 
 
 class _Commit(TypedDict):
@@ -497,13 +504,12 @@ def _gh_api(path: str, *options: str) -> str:
     gh itself prefers the token, but the GITHUB_TOKEN a codespace injects reaches only the codespace's own repository.
     pr-comments' read.py chooses the same way.
     """
-    args = ["api", path, *options]
+    args = ["gh", "api", path, *options]
     env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
-    completed = _run_gh(args, env=env_without_tokens)
+    completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env_without_tokens)
     if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
-        completed = _run_gh(args, env=dict(os.environ))
-    completed.check_returncode()
-    return completed.stdout
+        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=dict(os.environ))
+    return _output(completed)
 
 
 def _head_moved(pull_request: PullRequest) -> bool:
@@ -514,31 +520,33 @@ def _head_moved(pull_request: PullRequest) -> bool:
 
 
 def _read_pull_request(*, repo: str | None, pr_number: int) -> PullRequest:
-    # gh fills the placeholders in from the current directory's checkout
-    repo_path = "{owner}/{repo}" if repo is None else repo
+    repo_path = repo
+    if repo_path is None:
+        # gh fills these in from the current directory's checkout
+        repo_path = "{owner}/{repo}"
     pull_request: _PullRequestResponse = json.loads(_gh_api(f"repos/{repo_path}/pulls/{pr_number}"))
     full_name = pull_request["base"]["repo"]["full_name"]
     description = pull_request["body"]
+    if description is None:
+        description = ""
     head_sha = pull_request["head"]["sha"]
     head_commit: _CommitResponse = json.loads(_gh_api(f"repos/{full_name}/commits/{head_sha}"))
     return PullRequest(
         repo=full_name,
         number=pr_number,
-        description="" if description is None else description,
+        description=description,
         head_sha=head_sha,
         head_committed_at=head_commit["commit"]["committer"]["date"],
     )
 
 
 def _read_threads(*, repo: str, pr_number: int) -> list[Thread]:
-    completed = subprocess.run(  # noqa: S603 # our own script, and every value is its own argument
+    completed = run_within(
         [sys.executable, str(_READ_PR_COMMENTS), str(pr_number), "--repo", repo, "--all", "--include-bot-comments"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=_READ_THREADS_TIMEOUT_SECONDS,
+        timeout_seconds=_READ_THREADS_TIMEOUT_SECONDS,
+        env=dict(os.environ),
     )
-    threads: list[Thread] = json.loads(completed.stdout)
+    threads: list[Thread] = json.loads(_output(completed))
     return threads
 
 
@@ -585,8 +593,8 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
             if _head_moved(pull_request):
                 # what this poll read is about a commit a push has replaced, so it says nothing about the new one
                 continue
-        except _GH_CALL_FAILED as e:
-            if _NOT_FOUND_MARKER in str(e.stderr):
+        except CallFailedError as e:
+            if _NOT_FOUND_MARKER in str(e):
                 raise
             failed_polls += 1
             if failed_polls >= MAX_CONSECUTIVE_FAILED_POLLS:
@@ -636,14 +644,14 @@ def main() -> None:
                 poll_seconds=args.poll_seconds,
             ),
         )
-    except _GH_CALL_FAILED as e:
-        # a call that timed out can have no stderr
-        _ = sys.stderr.write("\n".join(str(part) for part in (e, e.stderr) if part is not None))
+    except CallFailedError as e:
+        _ = sys.stderr.write(f"{e}\n")
         sys.exit(_EXIT_NO_VERDICT)
     print(  # noqa: T201 # the verdict is the script's output
         report_json(pull_request=outcome.pull_request, timed_out=outcome.timed_out, result=outcome.result)
     )
-    sys.exit(0 if outcome.result.verdict in _NOTHING_TO_ACT_ON else 1)
+    if outcome.result.verdict not in _NOTHING_TO_ACT_ON:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

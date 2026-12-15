@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from faker import Faker
 from wait_for_ai_review import MAX_CONSECUTIVE_FAILED_POLLS
+from wait_for_ai_review import CallFailedError
+from wait_for_ai_review import run_within
 
 from ..fake_gh import make_fake_gh
 from .helpers import PullRequestOnGitHub
@@ -380,3 +382,17 @@ class TestWaitForAiReviewScript:
         report = json.loads(completed.stdout)
         assert report["verdict"] == "check_completed"
         assert report["head"] == self.pull_request.head_sha
+
+
+class TestRunWithin:
+    """Tests for run_within directly.
+
+    Through the script, a call that hangs takes its whole time limit, several times over.
+    """
+
+    def test_When_the_command_outlasts_the_limit__Then_the_error_names_the_command_and_the_limit(self):
+        timeout_seconds = 0.1
+        command_that_outlasts_it = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+        with pytest.raises(CallFailedError, match=rf"time\.sleep.*timed out after {timeout_seconds} seconds"):
+            _ = run_within(command_that_outlasts_it, timeout_seconds=timeout_seconds, env=dict(os.environ))

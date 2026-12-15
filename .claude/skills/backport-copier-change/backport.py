@@ -1218,7 +1218,10 @@ def _head_unreviewed(report: dict[str, Any]) -> bool:
         return True
     if report["verdict"] != "check_completed":
         return False
-    return any(reviewer["check_run"]["conclusion"] != "success" for reviewer in report["reviewers"])
+    for reviewer in report["reviewers"]:
+        if reviewer["check_run"]["conclusion"] != "success":
+            return True
+    return False
 
 
 def _last_reviewed_commit(*, report: dict[str, Any], checkout: Path) -> str | None:
@@ -1231,7 +1234,13 @@ def _last_reviewed_commit(*, report: dict[str, Any], checkout: Path) -> str | No
     entries = json.loads(
         _run(cmd=[str(PR_COMMENTS_READ), str(report["pr"]), "--repo", report["repo"], "--all"], cwd=checkout)
     )
-    reviews = [e for e in entries if e["type"] == "pulls/reviews" and e["author"] in logins]
+    reviews: list[dict[str, Any]] = []
+    for entry in entries:
+        if entry["type"] != "pulls/reviews":
+            continue
+        if entry["author"] not in logins:
+            continue
+        reviews.append(entry)
     if not reviews:
         return None
     return max(reviews, key=lambda e: e["created_at"])["original_commit_id"]
@@ -1248,7 +1257,9 @@ def _for_the_chain(*, report: dict[str, Any], checkout: Path, read_replies: set[
     if not _head_unreviewed(report):
         return result
     last = _last_reviewed_commit(report=report, checkout=checkout)
-    changes = None if last is None else _changes_since(checkout=checkout, since=last, head=report["head"])
+    if last is None:
+        return {**result, "last_reviewed": None, "changed_since_last_review": None}
+    changes = _changes_since(checkout=checkout, since=last, head=report["head"])
     return {**result, "last_reviewed": last, "changed_since_last_review": changes}
 
 
@@ -1347,6 +1358,11 @@ def _chain_prs(*, chain: dict[str, Any], branch: str) -> list[tuple[str, str | N
     return found
 
 
+# no check run is on the head, though one can still appear while the head is new
+_NO_CHECK_RUN_VERDICTS = frozenset({"no_review_of_head", "ignored"})
+_QUIET_VERDICTS = frozenset({"reviewed", "ignored"})
+
+
 @dataclass(kw_only=True)
 class _WatchedPr:
     repo: str
@@ -1355,6 +1371,13 @@ class _WatchedPr:
     head: str = ""
     # time.monotonic() when this watch first saw the head
     head_first_seen_at: float = 0.0
+
+
+def _has_unread_reply(*, report: dict[str, Any], read_replies: set[int]) -> bool:
+    for reply in report["to_read"]:
+        if reply["reply_id"] not in read_replies:
+            return True
+    return False
 
 
 def _look_at_pr(*, watched: _WatchedPr, settled: set[str], read_replies: set[int]) -> dict[str, Any]:
@@ -1371,16 +1394,16 @@ def _look_at_pr(*, watched: _WatchedPr, settled: set[str], read_replies: set[int
         watched.head = report["head"]
         watched.head_first_seen_at = time.monotonic()
     entry = {"pr": watched.pr, "head": watched.head}
-    if all(reply["reply_id"] in read_replies for reply in report["to_read"]):
+    if not _has_unread_reply(report=report, read_replies=read_replies):
         if watched.head in settled:
             # it doesn't stop the watch: a comment the user chose to skip stays open, so it would stop on it every time
             return {**entry, "state": "quiet", "verdict": report["verdict"], "open_threads": report["open_threads"]}
         if report["verdict"] == "running":
             return {**entry, "state": "waiting", "waiting_on": report["waiting_on"]}
-        if report["verdict"] in {"no_review_of_head", "ignored"}:
+        if report["verdict"] in _NO_CHECK_RUN_VERDICTS:
             if time.monotonic() - watched.head_first_seen_at < REVIEW_GRACE_SECONDS:
                 return {**entry, "state": "waiting", "waiting_on": "a check run to appear on the head"}
-        if report["verdict"] in {"reviewed", "ignored"}:
+        if report["verdict"] in _QUIET_VERDICTS:
             return {**entry, "state": "quiet"}
     result = _for_the_chain(report=report, checkout=watched.checkout, read_replies=read_replies)
     return {**entry, "state": "needs_action", "result": result}
