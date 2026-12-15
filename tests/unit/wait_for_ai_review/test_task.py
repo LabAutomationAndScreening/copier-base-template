@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from faker import Faker
+from wait_for_ai_review import MAX_CONSECUTIVE_FAILED_POLLS
 
 from ..fake_gh import make_fake_gh
 from .helpers import PullRequestOnGitHub
@@ -89,15 +90,17 @@ class TestWaitForAiReviewScript:
             pytest.param("top_level_comments_args", id="a-call-read.py-makes"),
         ],
     )
-    def test_When_gh_fails_on_a_call__Then_it_exits_2_with_ghs_error_on_stderr_and_nothing_on_stdout(
+    def test_When_gh_keeps_failing_on_a_call__Then_it_gives_up_after_the_allowed_polls_and_exits_2_with_ghs_error_on_stderr_and_nothing_on_stdout(
         self, failing_call: str
     ):
         error = self.faker.sentence()
         self.pull_request.respond_check_runs(recorded_check_runs("success"))
-        self.fake_gh.respond(args=getattr(self.pull_request, failing_call), stderr=error, exit_code=1)
+        failing_args = getattr(self.pull_request, failing_call)
+        self.fake_gh.respond(args=failing_args, stderr=error, exit_code=1)
 
-        completed = self._run()
+        completed = self._run(*_POLL_AT_ONCE)
 
+        assert self.fake_gh.calls().count(failing_args) == MAX_CONSECUTIVE_FAILED_POLLS
         assert completed.returncode == _EXIT_NO_VERDICT
         assert error in completed.stderr
         assert "Traceback" not in completed.stderr
@@ -336,3 +339,31 @@ class TestWaitForAiReviewScript:
 
         assert completed.returncode == 1, completed.stderr
         assert [text["body_text"] for text in json.loads(completed.stdout)["newer_texts"]] == [body]
+
+    def test_Given_gh_failed_on_one_poll_fewer_than_allowed_before_a_good_one__When_it_fails_on_as_many_again_before_the_check_run_succeeds__Then_it_prints_reviewed(
+        self,
+    ):
+        most_failures_in_a_row = MAX_CONSECUTIVE_FAILED_POLLS - 1
+        finished = recorded_check_runs("success")
+        self.pull_request.respond_check_runs([in_progress(finished[0])], finished)
+        self.fake_gh.fail_before_responding(
+            args=self.pull_request.pull_request_args,
+            stderr=self.faker.sentence(),
+            failures_before_each=[most_failures_in_a_row, most_failures_in_a_row],
+        )
+
+        completed = self._run(*_POLL_AT_ONCE)
+
+        assert completed.returncode == 0, completed.stderr
+        assert json.loads(completed.stdout)["verdict"] == "reviewed"
+
+    def test_When_github_does_not_find_the_pull_request__Then_it_exits_2_with_ghs_error_after_the_first_poll(self):
+        error = "gh: Not Found (HTTP 404)"
+        self.fake_gh.respond(args=self.pull_request.pull_request_args, stderr=error, exit_code=1)
+
+        completed = self._run(*_POLL_AT_ONCE)
+
+        assert completed.returncode == _EXIT_NO_VERDICT
+        assert error in completed.stderr
+        assert completed.stdout == ""
+        assert self.fake_gh.calls() == [self.pull_request.pull_request_args]

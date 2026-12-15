@@ -63,9 +63,29 @@ class FakeGh:
         """Fail every call made without a token in the environment, as gh does when nobody is logged in."""
         _ = (self.state_dir / "works-with").write_text("token", encoding="utf-8")
 
+    def fail_before_responding(self, *, args: list[str], stderr: str, failures_before_each: list[int]) -> None:
+        """Put failed calls in front of the answers already registered for these arguments.
+
+        The n-th of `failures_before_each` is how many calls fail before the n-th answer; with more of those than
+        answers, the last answer is given again.
+        """
+        answers = self._registered(key=json.dumps(args))
+        failure: dict[str, str | int] = {"stdout": "", "stderr": stderr, "exit_code": 1}
+        in_turn: list[dict[str, str | int]] = []
+        for index, failures in enumerate(failures_before_each):
+            in_turn += [failure] * failures
+            in_turn.append(answers[min(index, len(answers) - 1)])
+        self._register(key=json.dumps(args), in_turn=in_turn)
+
     def respond_graphql(self, *, connection: str, stdout: str) -> None:
         """Answer every GraphQL query that asks for `connection`, such as a pull request's `reviewThreads`."""
         self._register(key=f"graphql:{connection}", in_turn=[{"stdout": stdout, "stderr": "", "exit_code": 0}])
+
+    def _registered(self, *, key: str) -> list[dict[str, str | int]]:
+        responses: dict[str, list[dict[str, str | int]]] = json.loads(
+            (self.state_dir / "responses.json").read_text(encoding="utf-8")
+        )
+        return responses[key]
 
     def _register(self, *, key: str, in_turn: list[dict[str, str | int]]) -> None:
         responses_file = self.state_dir / "responses.json"

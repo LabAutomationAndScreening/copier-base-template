@@ -26,7 +26,8 @@ a misread one would pass a head nobody reviewed. Its texts are handed over as th
 - no_review_of_head (exit 1): no check run appeared on the head within the grace window. A repo without an AI reviewer
   ends here too.
 
-Exit 2 means there is no verdict: nothing on stdout, and the error (gh failing, bad arguments) on stderr.
+Exit 2 means there is no verdict: nothing on stdout, and the error (gh failing, bad arguments) on stderr. A few polls
+in a row may fail before it comes to that, unless GitHub says the PR or repo isn't there.
 
 Every key is always present. `newer_texts` is what the reviewer wrote or edited after the head commit, outside inline
 threads; `to_read` is replies in resolved threads that the current user hasn't answered. Neither affects the verdict.
@@ -55,6 +56,11 @@ REVIEWER_OPT_OUT = "@coderabbitai ignore"
 
 _READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comments" / "read.py"
 _GH_TIMEOUT_SECONDS = 30
+_GH_CALL_FAILED = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
+# a blip in GitHub or the network shouldn't end a long wait
+MAX_CONSECUTIVE_FAILED_POLLS = 5
+# what gh prints when the PR or repo doesn't exist, or the credentials can't see it, which no retry fixes
+_NOT_FOUND_MARKER = "HTTP 404"
 # gh's exit status when it has no credentials at all (`gh help exit-codes`)
 _GH_EXIT_AUTH_REQUIRED = 4
 _TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
@@ -554,9 +560,20 @@ def _wait(*, repo: str | None, pr_number: int, limits: _Limits) -> _Outcome:
     started = time.monotonic()
     head_sha: str | None = None
     head_first_seen = started
+    failed_polls = 0
     while True:
-        pull_request = _read_pull_request(repo=repo, pr_number=pr_number)
-        result = _current_verdict(pull_request)
+        try:
+            pull_request = _read_pull_request(repo=repo, pr_number=pr_number)
+            result = _current_verdict(pull_request)
+        except _GH_CALL_FAILED as e:
+            if _NOT_FOUND_MARKER in str(e.stderr):
+                raise
+            failed_polls += 1
+            if failed_polls >= MAX_CONSECUTIVE_FAILED_POLLS:
+                raise
+            time.sleep(limits.poll_seconds)
+            continue
+        failed_polls = 0
         now = time.monotonic()
         if pull_request.head_sha != head_sha:
             head_sha = pull_request.head_sha
@@ -599,7 +616,7 @@ def main() -> None:
                 poll_seconds=args.poll_seconds,
             ),
         )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+    except _GH_CALL_FAILED as e:
         # a call that timed out can have no stderr
         _ = sys.stderr.write("\n".join(str(part) for part in (e, e.stderr) if part is not None))
         sys.exit(_EXIT_NO_VERDICT)
