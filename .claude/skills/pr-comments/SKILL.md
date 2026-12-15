@@ -34,13 +34,14 @@ in the PR's repo, relative to its root.
 .claude/skills/pr-comments/read.py <pr> --to-read [--repo OWNER/NAME]              # resolved threads where someone answered your reply
 ```
 
-A JSON array, oldest first, one entry per inline review thread, top-level comment or review body
-with something to answer:
+A JSON array, oldest first, one entry per inline review thread, top-level comment or non-empty
+review body:
 
 - `id`: the root comment ID (a review's ID for a review body), which a reply uses; `type`:
   `pulls/comments` (inline), `issues/comments` (top-level) or `pulls/reviews` (a review's own
-  body, listed when a person wrote one, or when a bot such as CodeRabbit put findings there that
-  have no inline thread: follow-ups, nitpicks, outside-diff comments).
+  body, a person's or a bot's). A bot such as CodeRabbit can put findings there that have no inline
+  thread (follow-ups, nitpicks, outside-diff comments), or only summarize its threads; the script
+  doesn't judge which, so read it.
 - `url`, `author`, `author_is_bot`, `body`, `created_at`; `body_text`, the body with the
   reviewer's block of instructions for AI agents, HTML comments and HTML tags removed, code spans
   and fenced blocks untouched, so a comment can be quoted without stripping anything yourself. The
@@ -75,7 +76,9 @@ left to read, which is what `to_read` flags.
 Left out of the default output: resolved threads, AI reviewers' (CodeRabbit, Copilot) top-level
 comments (summaries, walkthroughs, chat replies), and whatever the current user answered last (a
 thread whose last comment is theirs, a top-level comment or review body they replied to), unless
-that comment is an AI review finding or a verdict disputing their reply. `--all` brings back
+that comment is an AI review finding or a verdict disputing their reply. A review body is also left
+out once the current user reacts to the review with a thumbs up, which marks it as read with
+nothing in it to answer. `--all` brings back
 resolved and answered threads and comments (AI reviewers' top-level comments stay out), so an
 empty default output can be told apart from a PR whose threads are all resolved. Before taking an
 empty default output to mean nothing is left after you replied, run `--to-read` too.

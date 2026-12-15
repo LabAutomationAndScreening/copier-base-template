@@ -289,6 +289,55 @@ def review_threads(*, owner: str, repo: str, pr_number: int) -> list[ReviewThrea
         after = page["pageInfo"]["endCursor"]
 
 
+# The current user's reaction that marks a review's own body as read, with nothing in it to answer. Not eyes or rocket:
+# CodeRabbit uses those on replies, to say that an answer is coming or that none is.
+REVIEW_READ_REACTION = "THUMBS_UP"
+
+# REST has no reactions endpoint for reviews
+_REVIEW_REACTIONS_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviews(first: 100, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          url
+          reactionGroups {
+            content
+            viewerHasReacted
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def urls_of_reviews_marked_read(*, owner: str, repo: str, pr_number: int) -> set[str]:
+    """Return the URL of each of the PR's reviews that carries the current user's REVIEW_READ_REACTION.
+
+    Anyone else's reaction is left out: it says nothing about whether the current user has read the review.
+    """
+    marked: set[str] = set()
+    after: str | None = None
+    while True:
+        variables: dict[str, str | int] = {"owner": owner, "repo": repo, "number": pr_number}
+        if after is not None:
+            variables["after"] = after
+        page = gh_graphql(_REVIEW_REACTIONS_QUERY, variables)["repository"]["pullRequest"]["reviews"]
+        for review in page["nodes"]:
+            for group in review["reactionGroups"]:
+                if group["content"] == REVIEW_READ_REACTION and group["viewerHasReacted"]:
+                    marked.add(review["url"])
+        if not page["pageInfo"]["hasNextPage"]:
+            return marked
+        after = page["pageInfo"]["endCursor"]
+
+
 @dataclass(frozen=True)
 class PrArguments:
     args: argparse.Namespace

@@ -68,8 +68,9 @@ top-level comment or a review body, `replies` are the current user's comments th
 utils.py).
 
 A pulls/reviews entry is a review's own body, which can hold findings outside any inline thread: CodeRabbit lists its
-follow-ups, nitpicks and outside-diff comments there. It is listed when it is a person's non-empty review body, or a
-bot's that has such a section; a bot's other review bodies only summarize its inline threads. Its `id` is the review's.
+follow-ups, nitpicks and outside-diff comments there. Every non-empty one is listed, a bot's like a person's, and its
+content is not judged here: a bot's can be a mere summary of its inline threads, but a pattern telling the two apart
+hides findings as soon as the bot changes its layout. Its `id` is the review's.
 
 Filtered out of the default output:
   - Resolved threads
@@ -79,7 +80,8 @@ Filtered out of the default output:
   - Top-level PR comments authored by the current user, unless they are an AI review finding
   - Top-level PR comments the current user has replied to (via post.py, which marks the reply), unless the last
     reply is a verdict disputing it
-  - Review bodies the current user has replied to (via post.py, likewise)
+  - Review bodies the current user has replied to (via post.py, likewise), or marked as read by reacting to the review
+    with a thumbs up; anyone else's thumbs up doesn't count
 
 `settled_by_reaction` is set on an unresolved inline thread opened by a bot reviewer when the current user's reply is
 its last comment and the reviewer has reacted to that reply with a reaction that means no answer is coming (CodeRabbit's
@@ -108,7 +110,6 @@ there is nothing to answer.
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -128,6 +129,7 @@ from utils import parse_review_reply
 from utils import print_or_exit_on_gh_error
 from utils import review_threads
 from utils import strip_markup
+from utils import urls_of_reviews_marked_read
 
 
 def fetch_current_user_login() -> str:
@@ -152,13 +154,6 @@ class _ReplyReactions(NamedTuple):
 _REPLY_REACTIONS_BY_BOT = {
     "coderabbitai[bot]": _ReplyReactions(settling=frozenset({"rocket"}), answering=frozenset({"eyes"}))
 }
-# The sections in which CodeRabbit lists findings in a review's body, with no inline thread to hold them; a heading
-# with a count of zero lists none
-_REVIEW_BODY_FINDINGS_RE = re.compile(
-    r"Follow-ups \([1-9]\d*\)|Nitpick comments \([1-9]\d*\)"
-    r"|Outside diff range comments \([1-9]\d*\)|Additional comments: [1-9]\d*"
-    r"|Duplicate comments \([1-9]\d*\)"
-)
 
 
 def _login_from_comment(c: dict[str, Any]) -> str:
@@ -513,22 +508,16 @@ def _all_flat_issues(
 
 
 def _review_body_to_answer(*, review: dict[str, Any], current_user: str) -> bool:
-    """Return whether a review's own body holds something to answer, apart from the review's inline threads.
+    """Return whether someone else submitted the review with a body that says something, whatever it says.
 
-    A person's review body says something whenever it isn't empty. A bot's mostly summarizes its inline comments,
-    which are threads of their own, so it counts only when it lists findings that have no thread.
+    GitHub creates a review with an empty body around each reply in an inline thread, and a body of nothing but markup
+    is as empty to a reader.
     """
     if review.get("submitted_at") is None:
         return False
     if _login_from_comment(review) == current_user:
         return False
-    if not strip_markup(review.get("body") or ""):
-        return False
-    if not _author_is_bot(review):
-        return True
-    if _REVIEW_BODY_FINDINGS_RE.search(strip_markup(review["body"])) is None:
-        return False
-    return True
+    return bool(strip_markup(review.get("body") or ""))
 
 
 def _all_review_bodies(
@@ -628,7 +617,8 @@ def fetch(
     #
     # - pulls/reviews: each review's own body, which can hold findings outside any
     #   inline thread (CodeRabbit's follow-ups, nitpicks and outside-diff comments).
-    #   Flat like issues/comments.
+    #   Flat like issues/comments. The current user marks one as read with a reaction,
+    #   which only GraphQL exposes for reviews.
     resolved_urls = fetch_resolved_html_urls(owner=owner, repo=repo, pr_number=pr_number)
 
     pulls_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/pulls/{pr_number}/comments", "--paginate")
@@ -643,6 +633,8 @@ def fetch(
     open_ids = {e["id"] for e in everything if not e["resolved"] and not _addressed_by_current_user(e, current_user)}
     # an AI reviewer's top-level comment is a summary or an acknowledgement, with nothing to answer
     open_ids -= {c["id"] for c in issues_raw if is_bot_pr_body_comment(c)}
+    marked_read_urls = urls_of_reviews_marked_read(owner=owner, repo=repo, pr_number=pr_number)
+    open_ids -= {r["id"] for r in reviews_raw if r["html_url"] in marked_read_urls}
     combined = _with_ai_review(
         everything,
         open_ids=open_ids,
