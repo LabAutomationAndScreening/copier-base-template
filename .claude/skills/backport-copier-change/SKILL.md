@@ -452,7 +452,8 @@ The chain is a tree: each repo's `parent` in the chain file is its template. Mer
 top, one level at a time:
 
 1. **Merge the level.** Start with the layer alone. For each repo, first the pre-merge check:
-   run `ai-review` once more, then address-pr-comments on the PR (see Helper), which shows
+   run `ai-review` once more and act on its verdict as Step 6.2 says (a `running` one means asking the
+   user, not merging), then address-pr-comments on the PR (see Helper), which shows
    every open thread, since a reviewer may have written since the last look and a merge never
    starts over an unread finding, and refresh the description (Step 6.1). Then
    `$BP merge-command --repo R --pr N`, and run its `commands` in order, each as its own
