@@ -1436,11 +1436,19 @@ def cmd_review_watch(a: argparse.Namespace) -> dict[str, Any]:
     report: dict[str, dict[str, Any]] = {}
 
     def probe() -> dict[str, Any] | None:
+        failed_look: TransientError | None = None
         for pr in watched:
-            report[pr.repo] = _look_at_pr(watched=pr, settled=settled, read_replies=read_replies)
+            try:
+                report[pr.repo] = _look_at_pr(watched=pr, settled=settled, read_replies=read_replies)
+            except TransientError as e:
+                report[pr.repo] = {"pr": pr.pr, "state": "unavailable", "error": str(e)}
+                failed_look = e
         states = [entry["state"] for entry in report.values()]
         if "needs_action" in states:
             return {"outcome": "needs_action", "prs": report, "no_pr": no_pr}
+        if failed_look is not None:
+            # only now, so that one PR's failed look doesn't hold back what another PR needs
+            raise failed_look
         if "waiting" in states:
             return None
         return {"outcome": "all_quiet", "prs": report, "no_pr": no_pr}
