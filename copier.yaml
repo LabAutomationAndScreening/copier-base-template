@@ -105,6 +105,11 @@ _tasks:
         python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/remove_matching_lines.py' \
             --line-regex '^\s+--cov=\.config/taskfiles/scripts\s*$' \
             --target-file pytest.ini
+  # for the same reason, only copier-base-template type-checks them (project-includes) and resolves imports of them (search-path)
+  - command: |
+        python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/remove_matching_lines.py' \
+            --line-regex '^\s+"\.\./\.config/taskfiles/scripts",?\s*(#.*)?$' \
+            --target-file .config/pyrefly.toml
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`
