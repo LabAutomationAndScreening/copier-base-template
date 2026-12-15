@@ -9,8 +9,8 @@ argument-hint: "<pr number> [--repo OWNER/NAME]"
 
 # PR Comments
 
-Two scripts, run by their bare paths from the repo root (they have shebangs; never through
-`uv run python` or another interpreter). Both prefer the login `gh auth login` stored, which
+Scripts, run by their bare paths from the repo root (they have shebangs; never through
+`uv run python` or another interpreter). All prefer the login `gh auth login` stored, which
 reaches any repo the user can, over a codespace's repo-scoped `GITHUB_TOKEN`; with no stored
 login they use the environment's `GH_TOKEN` or `GITHUB_TOKEN`. So from a codespace, another
 repo's PR needs a stored login: if `gh auth status` shows none, ask the user to run
@@ -78,7 +78,7 @@ comments (summaries, walkthroughs, chat replies), and whatever the current user 
 thread whose last comment is theirs, a top-level comment or review body they replied to), unless
 that comment is an AI review finding or a verdict disputing their reply. A review body is also left
 out once the current user reacts to the review with a thumbs up, which marks it as read with
-nothing in it to answer. `--all` brings back
+nothing in it to answer (see Mark a review body read). `--all` brings back
 resolved and answered threads and comments (AI reviewers' top-level comments stay out), so an
 empty default output can be told apart from a PR whose threads are all resolved. Before taking an
 empty default output to mean nothing is left after you replied, run `--to-read` too.
@@ -159,6 +159,17 @@ only a path), and ask "Post now or edit first? (draft above and in <the file's a
 
 Once approved, never write to the file again: post it as it is on disk, with `--commit` filling
 `[COMMIT LINK]` as the only change.
+
+## Mark a review body read
+
+```bash
+.claude/skills/pr-comments/mark_read.py <pr> --review <review id> [--repo OWNER/NAME | --checkout <path>]
+```
+
+Reacts to the review with a thumbs up under the user's account, which takes its body out of `read.py`'s default output,
+and prints `Marked read: <url>`. Use it for a review body you read in full and found nothing in to answer, such as a
+bot's summary of its own inline threads, so the PR doesn't gain a comment for each one. A body with anything to answer
+gets a reply through Post instead. Running it again changes nothing.
 
 ## Resolve
 
