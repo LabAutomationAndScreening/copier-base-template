@@ -1065,6 +1065,8 @@ def cmd_import(args: argparse.Namespace) -> None:
     if source is None:
         source = agent_transcript(args.agent)
     raw_findings, recorded_reviewer = read_code_review_findings(source)
+    # only now, because a relative CLAUDE_CONFIG_DIR, where agent_transcript looks, is relative to the session's directory
+    enter_checkout(args.checkout)
     reviewer = Reviewer(
         model=args.model if args.model is not None else recorded_reviewer.model,
         effort=args.effort if args.effort is not None else recorded_reviewer.effort,
@@ -1133,6 +1135,7 @@ def render_preview(*, plan: Plan, findings_file: FindingsFile, resume: bool) -> 
 
 
 def cmd_plan(args: argparse.Namespace) -> None:
+    enter_checkout(args.checkout)
     findings_file = load_findings_file(args.findings_file)
     plan = build_plan(findings_file)
     if args.preview is not None:
@@ -1144,6 +1147,7 @@ def cmd_plan(args: argparse.Namespace) -> None:
 
 
 def cmd_post(args: argparse.Namespace) -> None:
+    enter_checkout(args.checkout)
     findings_file = load_findings_file(args.findings_file)
     if findings_file.posted is not None:
         _fail(f"{args.findings_file} was already posted: {findings_file.posted.get('review_url')}")
@@ -1175,7 +1179,7 @@ def cmd_post(args: argparse.Namespace) -> None:
 
 
 def _absolute_path(value: str) -> Path:
-    # resolved while parsing, because main() then makes --checkout the current directory
+    # resolved while parsing, because the command then makes --checkout the current directory
     return Path(value).resolve()
 
 
@@ -1203,7 +1207,7 @@ def main() -> None:
     review_agent_parser = subparsers.add_parser(
         "review-agent", help="print the ID of the /code-review agent this session is running in the background"
     )
-    review_agent_parser.set_defaults(handler=cmd_review_agent, checkout=None)
+    review_agent_parser.set_defaults(handler=cmd_review_agent)
 
     plan_parser = subparsers.add_parser("plan", help="show where each finding would be posted, posting nothing")
     _ = plan_parser.add_argument("--findings-file", required=True, type=_absolute_path)
@@ -1238,7 +1242,6 @@ def main() -> None:
         _ = sub.add_argument("--checkout", type=Path, default=None, help="a checkout of the PR's repo, if not this one")
 
     args = parser.parse_args()
-    enter_checkout(args.checkout)
     try:
         args.handler(args)
     except InputError as e:
