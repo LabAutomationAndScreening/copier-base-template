@@ -1,12 +1,16 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
+import json
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 from typing import TypedDict
 
 REVIEWER_APP_SLUG = "coderabbitai"
+# GitHub names an app's bot account after the app
+_REVIEWER_LOGIN = f"{REVIEWER_APP_SLUG}[bot]"
 REVIEWER_OPT_OUT = "@coderabbitai ignore"
 
 
@@ -84,6 +88,7 @@ class Thread(TypedDict):
     author_is_bot: bool
     body_text: str
     created_at: str
+    updated_at: str
     open: bool
     replies: list[Reply]
     reviewer_answering: ReplyReaction | None
@@ -147,6 +152,31 @@ class ReplyToRead(TypedDict):
     created_at: str
 
 
+class NewerText(TypedDict):
+    """A comment or review body of the reviewer's that changed after the head commit, for the agent to read.
+
+    It decides nothing. An edit counts as well as a new comment: CodeRabbit keeps one summary comment per PR and edits
+    it in place.
+    """
+
+    id: int
+    type: str
+    url: str
+    author: str
+    body_text: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class PullRequest:
+    repo: str
+    number: int
+    description: str
+    head_sha: str
+    head_committed_at: str
+
+
 @dataclass(frozen=True, kw_only=True)
 class VerdictResult:
     verdict: Verdict
@@ -155,6 +185,7 @@ class VerdictResult:
     reviewers: list[ReviewerResult]
     open_threads: list[OpenThread]
     to_read: list[ReplyToRead]
+    newer_texts: list[NewerText]
 
 
 def _opted_out(pr_description: str) -> bool:
@@ -253,9 +284,32 @@ def _to_read(threads: list[Thread]) -> list[ReplyToRead]:
     return replies_to_read
 
 
+def _newer_texts(*, threads: list[Thread], head_committed_at: str) -> list[NewerText]:
+    newer_texts: list[NewerText] = []
+    for thread in threads:
+        if thread["author"] != _REVIEWER_LOGIN:
+            continue
+        if thread["type"] == "pulls/comments":
+            continue
+        if datetime.fromisoformat(thread["updated_at"]) <= datetime.fromisoformat(head_committed_at):
+            continue
+        newer_texts.append(
+            {
+                "id": thread["id"],
+                "type": thread["type"],
+                "url": thread["url"],
+                "author": thread["author"],
+                "body_text": thread["body_text"],
+                "created_at": thread["created_at"],
+                "updated_at": thread["updated_at"],
+            }
+        )
+    return newer_texts
+
+
 def _left_a_review_on_the_head(*, reviews: list[Review], head_sha: str) -> bool:
     for review in reviews:
-        if review["user"]["login"] != f"{REVIEWER_APP_SLUG}[bot]":
+        if review["user"]["login"] != _REVIEWER_LOGIN:
             continue
         if review["commit_id"] == head_sha:
             return True
@@ -271,14 +325,9 @@ def _reviewed(*, reviewer_run: CheckRun, reviews: list[Review], head_sha: str) -
 
 
 def compute_verdict(
-    *,
-    head_sha: str,
-    pr_description: str,
-    check_runs: list[CheckRun],
-    reviews: list[Review],
-    threads: list[Thread],
+    *, pull_request: PullRequest, check_runs: list[CheckRun], reviews: list[Review], threads: list[Thread]
 ) -> VerdictResult:
-    opted_out = _opted_out(pr_description)
+    opted_out = _opted_out(pull_request.description)
     reviewer_run = _reviewer_run(check_runs)
     open_threads = _open_threads(threads)
     waiting_on = _waiting_on(reviewer_run=reviewer_run, threads=threads)
@@ -291,7 +340,7 @@ def compute_verdict(
             verdict = Verdict.IGNORED
         else:
             verdict = Verdict.NO_REVIEW_OF_HEAD
-    elif _reviewed(reviewer_run=reviewer_run, reviews=reviews, head_sha=head_sha):
+    elif _reviewed(reviewer_run=reviewer_run, reviews=reviews, head_sha=pull_request.head_sha):
         verdict = Verdict.REVIEWED
     else:
         verdict = Verdict.CHECK_COMPLETED
@@ -302,4 +351,24 @@ def compute_verdict(
         reviewers=[_reviewer_result(reviewer_run)],
         open_threads=open_threads,
         to_read=_to_read(threads),
+        newer_texts=_newer_texts(threads=threads, head_committed_at=pull_request.head_committed_at),
+    )
+
+
+def report_json(*, pull_request: PullRequest, timed_out: bool, result: VerdictResult) -> str:
+    return json.dumps(
+        {
+            "verdict": result.verdict,
+            "repo": pull_request.repo,
+            "pr": pull_request.number,
+            "head": pull_request.head_sha,
+            "head_committed_at": pull_request.head_committed_at,
+            "opted_out": result.opted_out,
+            "timed_out": timed_out,
+            "waiting_on": result.waiting_on,
+            "reviewers": result.reviewers,
+            "open_threads": result.open_threads,
+            "to_read": result.to_read,
+            "newer_texts": result.newer_texts,
+        }
     )
