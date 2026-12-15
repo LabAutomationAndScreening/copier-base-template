@@ -28,6 +28,7 @@ Outputs JSON array of comment threads to stdout. Each entry:
     "body": "<text>",
     "body_text": "<body with the reviewer's AI-agent prompt block, HTML comments and HTML tags removed; code untouched>",
     "created_at": "<iso8601>",
+    "updated_at": "<iso8601; when it was last changed, created_at's moment or later>",
     "path": "<file path, pulls/comments only>",
     "line": <line number, pulls/comments with subject_type "line" only>,
     "subject_type": "line" | "file" | null,
@@ -45,7 +46,8 @@ Outputs JSON array of comment threads to stdout. Each entry:
       "status": "open" | "awaiting_verification" | "accepted" | "disputed",
       "verdict_rounds": <number of verdicts posted so far>
     },
-    "replies": [{"id", "url", "author", "author_is_bot", "body", "body_text", "created_at", "ai_review_verdict"}, ...],
+    "replies": [{"id", "url", "author", "author_is_bot", "body", "body_text", "created_at", "updated_at",
+                 "ai_review_verdict"}, ...],
     "settled_by_reaction": null | {"reply_id", "reactor", "content", "created_at"},
     "reviewer_answering": null | {"reply_id", "reactor", "content", "created_at"},
     "to_read": null | {"id", "url", "author", "created_at"}
@@ -119,6 +121,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import VERDICT_DISAGREE
+from utils import ReviewState
 from utils import gh_rest
 from utils import map_line_between
 from utils import parse_ai_review_finding
@@ -127,9 +130,9 @@ from utils import parse_issue_comment_reply
 from utils import parse_pr_arguments
 from utils import parse_review_reply
 from utils import print_or_exit_on_gh_error
+from utils import review_states_by_url
 from utils import review_threads
 from utils import strip_markup
-from utils import urls_of_reviews_marked_read
 
 
 def fetch_current_user_login() -> str:
@@ -205,6 +208,7 @@ def _reply_entry(c: dict[str, Any]) -> dict[str, Any]:
         "body": c["body"],
         "body_text": strip_markup(c["body"]),
         "created_at": c["created_at"],
+        "updated_at": c["updated_at"],
         "ai_review_verdict": None if verdict is None else {"verdict": verdict.verdict, "round": verdict.round},
     }
 
@@ -387,6 +391,7 @@ def _collect_thread_roots(pulls_raw: list[dict[str, Any]]) -> dict[int, dict[str
                 "body": c["body"],
                 "body_text": strip_markup(c["body"]),
                 "created_at": c["created_at"],
+                "updated_at": c["updated_at"],
                 "path": c.get("path"),
                 # a file-level comment is about the whole file, so any line GitHub reports for it is not a position
                 "line": None if subject_type == "file" else c.get("line") or c.get("original_line"),
@@ -491,6 +496,7 @@ def _all_flat_issues(
                 "body": c["body"],
                 "body_text": strip_markup(c["body"]),
                 "created_at": c["created_at"],
+                "updated_at": c["updated_at"],
                 "path": None,
                 "line": None,
                 "subject_type": None,
@@ -521,7 +527,11 @@ def _review_body_to_answer(*, review: dict[str, Any], current_user: str) -> bool
 
 
 def _all_review_bodies(
-    *, reviews_raw: list[dict[str, Any]], issues_raw: list[dict[str, Any]], current_user: str
+    *,
+    reviews_raw: list[dict[str, Any]],
+    review_states: dict[str, ReviewState],
+    issues_raw: list[dict[str, Any]],
+    current_user: str,
 ) -> list[dict[str, Any]]:
     """Project each review body that holds something to answer, with the current user's replies to it."""
     replies = _marked_replies(issues_raw, current_user=current_user, parse_marker=parse_review_reply)
@@ -539,6 +549,7 @@ def _all_review_bodies(
                 "body": r["body"],
                 "body_text": strip_markup(r["body"]),
                 "created_at": r["submitted_at"],
+                "updated_at": review_states[r["html_url"]].updated_at,
                 "path": None,
                 "line": None,
                 "subject_type": None,
@@ -617,23 +628,27 @@ def fetch(
     #
     # - pulls/reviews: each review's own body, which can hold findings outside any
     #   inline thread (CodeRabbit's follow-ups, nitpicks and outside-diff comments).
-    #   Flat like issues/comments. The current user marks one as read with a reaction,
-    #   which only GraphQL exposes for reviews.
+    #   Flat like issues/comments. The current user marks one as read with a reaction;
+    #   only GraphQL exposes that, and when a review was last changed.
     resolved_urls = fetch_resolved_html_urls(owner=owner, repo=repo, pr_number=pr_number)
 
     pulls_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/pulls/{pr_number}/comments", "--paginate")
     issues_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/issues/{pr_number}/comments", "--paginate")
     reviews_raw: list[dict[str, Any]] = gh_rest("api", f"repos/{owner}/{repo}/pulls/{pr_number}/reviews", "--paginate")
+    # asked after the REST reviews, so a review submitted in between can't be missing here
+    review_states = review_states_by_url(owner=owner, repo=repo, pr_number=pr_number)
 
     everything = (
         _all_pulls_threads(pulls_raw, resolved_urls)
         + _all_flat_issues(issues_raw, current_user, include_bot_comments=include_bot_comments)
-        + _all_review_bodies(reviews_raw=reviews_raw, issues_raw=issues_raw, current_user=current_user)
+        + _all_review_bodies(
+            reviews_raw=reviews_raw, review_states=review_states, issues_raw=issues_raw, current_user=current_user
+        )
     )
     open_ids = {e["id"] for e in everything if not e["resolved"] and not _addressed_by_current_user(e, current_user)}
     # an AI reviewer's top-level comment is a summary or an acknowledgement, with nothing to answer
     open_ids -= {c["id"] for c in issues_raw if is_bot_pr_body_comment(c)}
-    marked_read_urls = urls_of_reviews_marked_read(owner=owner, repo=repo, pr_number=pr_number)
+    marked_read_urls = {url for url, state in review_states.items() if state.marked_read}
     open_ids -= {r["id"] for r in reviews_raw if r["html_url"] in marked_read_urls}
     combined = _with_ai_review(
         everything,

@@ -293,8 +293,8 @@ def review_threads(*, owner: str, repo: str, pr_number: int) -> list[ReviewThrea
 # CodeRabbit uses those on replies, to say that an answer is coming or that none is.
 REVIEW_READ_REACTION = "THUMBS_UP"
 
-# REST has no reactions endpoint for reviews
-_REVIEW_REACTIONS_QUERY = """
+# REST has no reactions endpoint for reviews, and says when one was submitted but not when it was last changed
+_REVIEW_STATES_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -305,6 +305,7 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
         }
         nodes {
           url
+          updatedAt
           reactionGroups {
             content
             viewerHasReacted
@@ -317,24 +318,39 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
 """
 
 
-def urls_of_reviews_marked_read(*, owner: str, repo: str, pr_number: int) -> set[str]:
-    """Return the URL of each of the PR's reviews that carries the current user's REVIEW_READ_REACTION.
+@dataclass(frozen=True)
+class ReviewState:
+    """What only GraphQL tells about a PR's review.
 
-    Anyone else's reaction is left out: it says nothing about whether the current user has read the review.
+    `marked_read` is whether the current user put REVIEW_READ_REACTION on it. Anyone else's reaction doesn't count: it
+    says nothing about whether the current user has read the review.
     """
-    marked: set[str] = set()
+
+    updated_at: str
+    marked_read: bool
+
+
+def _marked_read(reaction_groups: list[dict[str, Any]]) -> bool:
+    for group in reaction_groups:
+        if group["content"] == REVIEW_READ_REACTION:
+            return group["viewerHasReacted"]
+    return False
+
+
+def review_states_by_url(*, owner: str, repo: str, pr_number: int) -> dict[str, ReviewState]:
+    states: dict[str, ReviewState] = {}
     after: str | None = None
     while True:
         variables: dict[str, str | int] = {"owner": owner, "repo": repo, "number": pr_number}
         if after is not None:
             variables["after"] = after
-        page = gh_graphql(_REVIEW_REACTIONS_QUERY, variables)["repository"]["pullRequest"]["reviews"]
+        page = gh_graphql(_REVIEW_STATES_QUERY, variables)["repository"]["pullRequest"]["reviews"]
         for review in page["nodes"]:
-            for group in review["reactionGroups"]:
-                if group["content"] == REVIEW_READ_REACTION and group["viewerHasReacted"]:
-                    marked.add(review["url"])
+            states[review["url"]] = ReviewState(
+                updated_at=review["updatedAt"], marked_read=_marked_read(review["reactionGroups"])
+            )
         if not page["pageInfo"]["hasNextPage"]:
-            return marked
+            return states
         after = page["pageInfo"]["endCursor"]
 
 

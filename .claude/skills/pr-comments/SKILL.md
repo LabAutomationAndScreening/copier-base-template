@@ -42,7 +42,8 @@ review body:
   body, a person's or a bot's). A bot such as CodeRabbit can put findings there that have no inline
   thread (follow-ups, nitpicks, outside-diff comments), or only summarize its threads; the script
   doesn't judge which, so read it.
-- `url`, `author`, `author_is_bot`, `body`, `created_at`; `body_text`, the body with the
+- `url`, `author`, `author_is_bot`, `body`, `created_at`; `updated_at`, when it was last changed (a bot
+  can edit its summary comment in place instead of posting a new one); `body_text`, the body with the
   reviewer's block of instructions for AI agents, HTML comments and HTML tags removed, code spans
   and fenced blocks untouched, so a comment can be quoted without stripping anything yourself. The
   one exception: a whole machinery block quoted at the start of a line inside a fenced block is
@@ -57,7 +58,7 @@ review body:
 - `resolved`; `open`: whether it is actionable, i.e. in the default output.
 - `ai_review`: null, or `{finding_id, related, status, verdict_rounds}` for a finding from an AI
   code review (see Markers).
-- `replies`, oldest first: `{id, url, author, author_is_bot, body, body_text, created_at, ai_review_verdict}`.
+- `replies`, oldest first: `{id, url, author, author_is_bot, body, body_text, created_at, updated_at, ai_review_verdict}`.
 - `settled_by_reaction`: null, or `{reply_id, reactor, content, created_at}` on an unresolved inline thread a bot
   reviewer opened, when the current user's reply is its last comment and the reviewer reacted to that reply in a way
   that means no answer is coming. For now that's only CodeRabbit's 🚀 (`rocket`). Its 👀 (`eyes`) doesn't count: it
