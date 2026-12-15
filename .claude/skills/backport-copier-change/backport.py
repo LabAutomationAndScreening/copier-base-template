@@ -1459,11 +1459,12 @@ def _reviewer_check_runs(*, repo: str, head: str) -> dict[str, dict[str, Any]]:
 def _pr_status(*, repo: str, pr: str) -> dict[str, Any]:
     view = _gh_json("pr", "view", pr, "--repo", repo, "--json", "url,state,isDraft,headRefOid,statusCheckRollup")
     reviewer_runs = _reviewer_check_runs(repo=repo, head=view["headRefOid"])
-    reviewer_run_names = {run["name"] for run in reviewer_runs.values()}
+    # by link, since another app's check, or a commit status, can have the same name
+    reviewer_run_links = {run["details_url"] for run in reviewer_runs.values()}
     checks: dict[str, list[str]] = {"passed": [], "pending": [], "failed": []}
     for check in view["statusCheckRollup"]:
         name = check.get("name") or check.get("context") or ""
-        if name in reviewer_run_names:
+        if check.get("detailsUrl") in reviewer_run_links:
             continue
         checks[_check_state(check)].append(name)
     # read.py's default output is everything that awaits an answer: inline threads, top-level comments, review bodies
