@@ -95,8 +95,10 @@ for CodeRabbit with a `@coderabbitai review` comment, or tell the user none will
 Once a review is on its way, wait for it with `task wait-for-ai-review PR=<n>` as a background command, never with a
 polling loop of your own, and carry on with the steps below. Its output is one line of JSON, and `task --list` says
 what its exit code means. A `check_completed` whose check run (`completed_at` in `reviewers`) finished before you asked
-for the review is about the earlier skip, so run the task again. When it lists open threads, tell the user, and offer
-to go through them with `/address-pr-comments`.
+for the review is about the earlier skip, and the task gives the same answer until the new review's check run replaces
+that one. So wait a minute (a background `sleep 60`) before running it again, and after the third such answer tell the
+user the review hasn't started. When it lists open threads, tell the user, and offer to go through them with
+`/address-pr-comments`.
 
 ## 8. Point out the interim spots
 
