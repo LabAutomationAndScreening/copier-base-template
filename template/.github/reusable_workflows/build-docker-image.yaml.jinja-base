@@ -211,6 +211,7 @@ jobs:
             echo "Tag $GIT_SHA_TAG already exists in ECR, skipping"
           else
             aws ecr batch-get-image --registry-id=${{ steps.parse_ecr_url.outputs.aws_account_id }} --repository-name=${{ inputs.image_name }} --image-ids imageTag=${{ steps.calculate-build-context-hash.outputs.build_context_tag }} --query 'images[].imageManifest' --output text > manifest.json
+            truncate -s -1 manifest.json # the AWS CLI's text output ends with a newline that isn't part of the manifest; left in, it would give the new tag a different digest from the built image
             # Every default-branch job on the push path tags the git sha, and jobs that find their image already in ECR no longer serialize on the mutex,
             # so another job can apply this same tag between the check above and the put below. ECR reports that as
             # ImageAlreadyExistsException, which by definition means the tag already points at this exact manifest, so it is safe to ignore.
@@ -233,6 +234,7 @@ jobs:
           # rather than swallowed. Note that PRODUCTION_CONTEXT_TAG keys on the build context hash rather than the
           # commit, so two commits that leave the build context unchanged do share a tag.
           aws ecr batch-get-image --registry-id=${{ steps.parse_ecr_url.outputs.aws_account_id }} --repository-name=${{ inputs.image_name }} --image-ids imageTag=${{ steps.calculate-build-context-hash.outputs.build_context_tag }} --query 'images[].imageManifest' --output text > manifest.json
+          truncate -s -1 manifest.json # the AWS CLI's text output ends with a newline that isn't part of the manifest; left in, it would give the new tag a different digest from the built image
           PRODUCTION_CONTEXT_TAG="production--${{ steps.calculate-build-context-hash.outputs.build_context_tag }}"
           if aws ecr describe-images --region ${{ steps.parse_ecr_url.outputs.aws_region }} --registry-id=${{ steps.parse_ecr_url.outputs.aws_account_id }} --repository-name=${{ inputs.image_name }} --image-ids imageTag="$PRODUCTION_CONTEXT_TAG" > /dev/null 2>&1; then
             echo "Tag $PRODUCTION_CONTEXT_TAG already exists in ECR, skipping"
@@ -262,6 +264,7 @@ jobs:
             exit 1
           fi
           aws ecr batch-get-image --registry-id=${{ steps.parse_ecr_url.outputs.aws_account_id }} --repository-name=${{ inputs.image_name }} --image-ids imageTag=${{ steps.calculate-build-context-hash.outputs.build_context_tag }} --query 'images[].imageManifest' --output text > manifest.json
+          truncate -s -1 manifest.json # the AWS CLI's text output ends with a newline that isn't part of the manifest; left in, it would give the new tag a different digest from the built image
           aws ecr put-image --registry-id=${{ steps.parse_ecr_url.outputs.aws_account_id }} --repository-name=${{ inputs.image_name }} --image-tag "$RELEASE_TAG" --image-manifest file://manifest.json
 
       - name: Save Docker Image as tar
