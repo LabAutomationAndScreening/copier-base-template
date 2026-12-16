@@ -521,6 +521,21 @@ class NotACommitError(ValueError):
         super().__init__(f"{sha!r} is not a commit SHA")
 
 
+def _fetch_failure(*, fetch: tuple[str, ...], env: dict[str, str] | None) -> str | None:
+    """Run a git fetch and return why it failed, or None when it worked.
+
+    A stall counts as a failure, so that the caller can try another login: with none stored, git run from a terminal
+    waits there for a username.
+    """
+    try:
+        result = git(*fetch, env=env)
+    except subprocess.TimeoutExpired:
+        return f"timed out after {GH_TIMEOUT_SECONDS} seconds"
+    if result.returncode != 0:
+        return result.stderr.strip()
+    return None
+
+
 def _fetch_commit(sha: str) -> None:
     """Fetch a commit from origin, preferring the login `gh auth login` stored over the environment's tokens.
 
@@ -532,14 +547,14 @@ def _fetch_commit(sha: str) -> None:
     if not _tokens_in_env():
         _ = git_output(*fetch)
         return
-    with_stored_login = git(*fetch, env=_without_tokens())
-    if with_stored_login.returncode == 0:
+    stored_login_failure = _fetch_failure(fetch=fetch, env=_without_tokens())
+    if stored_login_failure is None:
         return
-    with_tokens = git(*fetch)
-    if with_tokens.returncode != 0:
+    token_failure = _fetch_failure(fetch=fetch, env=None)
+    if token_failure is not None:
         raise RuntimeError(
-            f"git {' '.join(fetch)} failed with the stored login: {with_stored_login.stderr.strip()}\n"
-            f"and with the environment's token: {with_tokens.stderr.strip()}"
+            f"git {' '.join(fetch)} failed with the stored login: {stored_login_failure}\n"
+            f"and with the environment's token: {token_failure}"
         )
 
 
