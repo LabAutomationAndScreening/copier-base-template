@@ -5,9 +5,11 @@
 """Find the beads that name a PR's branch, the PR, or one of the PR's own commits, for the review-open-pr skill.
 
 Usage:
-  find_beads.py <pr> --branch <headRefName> --base-branch <baseRefName> --commit <reviewed commit> --base <reviewed base>
+  find_beads.py <pr> --branch <headRefName> --base-branch <baseRefName> --commit <reviewed commit> --base <reviewed base> [--checkout PATH]
 
-Run it from the repo the PR belongs to. It prints JSON:
+Run it from the repo the PR belongs to, or pass --checkout with a checkout of that repo: git and gh then act on the
+checkout, while the beads are still the current directory's, where the work on another repo's PR is tracked.
+It prints JSON:
   {
     "beads_available": <bool>,
     "beads_error": null | "<why the bead database couldn't be read: bd isn't installed, or `bd list` failed or timed out>",
@@ -29,7 +31,8 @@ checked.
 
 A bead matches when its title, description, notes or close reason holds, ignoring case as `bd list`'s own filters do:
   - the branch name, not as part of a longer name (`feature` doesn't match `feature--layer`);
-  - `PR #<pr>`, not followed by another digit (`PR #85` doesn't match `PR #850`);
+  - `PR #<pr>`, not followed by another digit (`PR #85` doesn't match `PR #850`). With --checkout, `OWNER/NAME#<pr>` or
+    the PR's URL instead, since a bare `PR #<pr>` in these beads means the current repo's own PR of that number;
   - the first seven characters of one of the PR's own commits, not preceded by another hex digit.
 
 Which match is the PR's ticket, and which only mentions the PR, is for the caller to decide: `matched` gives the
@@ -45,7 +48,9 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "pr-comments"))
+from utils import enter_checkout
 from utils import gh_rest
+from utils import owner_repo_from_remote
 
 SHORT_SHA_LENGTH = 7
 MERGED_PR_LIMIT = 100
@@ -72,9 +77,9 @@ def _git_lines(*args: str) -> list[str]:
     return lines
 
 
-def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str, Any]]:
+def stacked_on_prs(*, base_branch: str, base: str, commit: str, other_repo: str | None) -> list[dict[str, Any]]:
     in_range = set(_git_lines("log", "--format=%H", f"{base}..{commit}"))
-    merged = gh_rest(
+    list_merged = [
         "pr",
         "list",
         "--state",
@@ -85,7 +90,11 @@ def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str
         str(MERGED_PR_LIMIT),
         "--json",
         "number,headRefOid",
-    )
+    ]
+    if other_repo is not None:
+        # in a checkout with several remotes, gh's own choice can be another repo than origin
+        list_merged.extend(["--repo", other_repo])
+    merged = gh_rest(*list_merged)
     return [{"pr": pr["number"], "head": pr["headRefOid"]} for pr in merged if pr["headRefOid"] in in_range]
 
 
@@ -119,10 +128,18 @@ def read_beads() -> tuple[list[dict[str, Any]] | None, str | None]:
     return json.loads(output), None
 
 
-def search_patterns(*, branch: str, pr: int, commits: list[str]) -> list[tuple[str, str, re.Pattern[str]]]:
+def search_patterns(
+    *, branch: str, pr: int, commits: list[str], other_repo: str | None
+) -> list[tuple[str, str, re.Pattern[str]]]:
+    if other_repo is None:
+        pr_term = f"PR #{pr}"
+        pr_pattern = rf"PR #{pr}(?!\d)"
+    else:
+        pr_term = f"{other_repo}#{pr}"
+        pr_pattern = rf"(?<![\w.-]){re.escape(other_repo)}(?:#|/pull/){pr}(?!\d)"
     patterns: list[tuple[str, str, re.Pattern[str]]] = [
         ("branch", branch, re.compile(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", re.IGNORECASE)),
-        ("pr", f"PR #{pr}", re.compile(rf"PR #{pr}(?!\d)", re.IGNORECASE)),
+        ("pr", pr_term, re.compile(pr_pattern, re.IGNORECASE)),
     ]
     for sha in commits:
         short = sha[:SHORT_SHA_LENGTH]
@@ -166,14 +183,21 @@ def main() -> int:
     _ = parser.add_argument("--base-branch", required=True, help="the PR's baseRefName")
     _ = parser.add_argument("--commit", required=True, help="the reviewed commit")
     _ = parser.add_argument("--base", required=True, help="the reviewed base")
+    _ = parser.add_argument("--checkout", type=Path, default=None, help="a checkout of the PR's repo, if not this one")
     args = parser.parse_args()
 
-    stacked = stacked_on_prs(base_branch=args.base_branch, base=args.base, commit=args.commit)
-    commits = own_commits(base=args.base, commit=args.commit, stacked_on=stacked)
     beads, error = read_beads()
+    other_repo: str | None = None
+    if args.checkout is not None:
+        enter_checkout(args.checkout)
+        other_repo = "/".join(owner_repo_from_remote())
+    stacked = stacked_on_prs(base_branch=args.base_branch, base=args.base, commit=args.commit, other_repo=other_repo)
+    commits = own_commits(base=args.base, commit=args.commit, stacked_on=stacked)
     matches: list[dict[str, Any]] = []
     if beads is not None:
-        matches = find_matches(beads, search_patterns(branch=args.branch, pr=args.pr, commits=commits))
+        matches = find_matches(
+            beads, search_patterns(branch=args.branch, pr=args.pr, commits=commits, other_repo=other_repo)
+        )
     output = {
         "beads_available": beads is not None,
         "beads_error": error,

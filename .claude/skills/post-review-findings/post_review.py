@@ -5,10 +5,14 @@
 """Post the findings of a /code-review run to a PR as one review, attributed to the AI reviewer.
 
 Usage:
-  post_review.py import (--from <file> | --agent <id>) --pr <number> --commit <sha> --out <findings file> [--model <id>] [--effort <level>]
+  post_review.py import (--from <file> | --agent <id>) --pr <number> --commit <sha> --out <findings file> [--model <id>] [--effort <level>] [--checkout PATH]
   post_review.py review-agent
-  post_review.py plan --findings-file <findings file> [--preview <markdown file>] [--resume]
-  post_review.py post --findings-file <findings file> --head <approved pr_head> --base <approved pr_base> [--resume]
+  post_review.py plan --findings-file <findings file> [--preview <markdown file>] [--resume] [--checkout PATH]
+  post_review.py post --findings-file <findings file> --head <approved pr_head> --base <approved pr_base> [--resume] [--checkout PATH]
+
+The PR belongs to the current directory's origin remote. With --checkout PATH, import, plan and post act as if run from
+that checkout of another repo, whose origin remote the PR belongs to; every other path argument still resolves against
+the directory this runs in.
 
 import  Reads either a file holding the JSON array of findings /code-review reports, or the transcript of the
         /code-review agent, whose final report holds that array in a ```json block, as plain text or as a
@@ -65,6 +69,7 @@ from utils import ai_review_finding_marker
 from utils import commentable_lines
 from utils import describe_model
 from utils import ensure_commit
+from utils import enter_checkout
 from utils import gh_graphql
 from utils import gh_rest
 from utils import git
@@ -1060,6 +1065,8 @@ def cmd_import(args: argparse.Namespace) -> None:
     if source is None:
         source = agent_transcript(args.agent)
     raw_findings, recorded_reviewer = read_code_review_findings(source)
+    # only now, because a relative CLAUDE_CONFIG_DIR, where agent_transcript looks, is relative to the session's directory
+    enter_checkout(args.checkout)
     reviewer = Reviewer(
         model=args.model if args.model is not None else recorded_reviewer.model,
         effort=args.effort if args.effort is not None else recorded_reviewer.effort,
@@ -1128,6 +1135,7 @@ def render_preview(*, plan: Plan, findings_file: FindingsFile, resume: bool) -> 
 
 
 def cmd_plan(args: argparse.Namespace) -> None:
+    enter_checkout(args.checkout)
     findings_file = load_findings_file(args.findings_file)
     plan = build_plan(findings_file)
     if args.preview is not None:
@@ -1139,6 +1147,7 @@ def cmd_plan(args: argparse.Namespace) -> None:
 
 
 def cmd_post(args: argparse.Namespace) -> None:
+    enter_checkout(args.checkout)
     findings_file = load_findings_file(args.findings_file)
     if findings_file.posted is not None:
         _fail(f"{args.findings_file} was already posted: {findings_file.posted.get('review_url')}")
@@ -1169,19 +1178,24 @@ def cmd_post(args: argparse.Namespace) -> None:
     _ = sys.stdout.write(json.dumps(findings_file.posted, indent=2) + "\n")
 
 
+def _absolute_path(value: str) -> Path:
+    # resolved while parsing, because the command then makes --checkout the current directory
+    return Path(value).resolve()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     import_parser = subparsers.add_parser("import", help="convert /code-review output into a findings file")
     import_source = import_parser.add_mutually_exclusive_group(required=True)
-    _ = import_source.add_argument("--from", dest="source", type=Path)
+    _ = import_source.add_argument("--from", dest="source", type=_absolute_path)
     _ = import_source.add_argument(
         "--agent", help="the background /code-review agent's ID (its task-id); reads that agent's transcript"
     )
     _ = import_parser.add_argument("--pr", required=True, type=int)
     _ = import_parser.add_argument("--commit", required=True, help="the commit the review was run against")
-    _ = import_parser.add_argument("--out", required=True, type=Path)
+    _ = import_parser.add_argument("--out", required=True, type=_absolute_path)
     _ = import_parser.add_argument(
         "--model", default=None, help="the model ID that ran the review; overrides what a transcript records"
     )
@@ -1196,14 +1210,17 @@ def main() -> None:
     review_agent_parser.set_defaults(handler=cmd_review_agent)
 
     plan_parser = subparsers.add_parser("plan", help="show where each finding would be posted, posting nothing")
-    _ = plan_parser.add_argument("--findings-file", required=True, type=Path)
+    _ = plan_parser.add_argument("--findings-file", required=True, type=_absolute_path)
     _ = plan_parser.add_argument(
-        "--preview", type=Path, default=None, help="also write the review and every comment as they would be posted"
+        "--preview",
+        type=_absolute_path,
+        default=None,
+        help="also write the review and every comment as they would be posted",
     )
     plan_parser.set_defaults(handler=cmd_plan)
 
     post_parser = subparsers.add_parser("post", help="post the findings as one review")
-    _ = post_parser.add_argument("--findings-file", required=True, type=Path)
+    _ = post_parser.add_argument("--findings-file", required=True, type=_absolute_path)
     _ = post_parser.add_argument(
         "--head",
         required=True,
@@ -1221,6 +1238,8 @@ def main() -> None:
             help="skip findings whose IDs are already on the PR (from a post that did not finish) and post the rest",
         )
     post_parser.set_defaults(handler=cmd_post)
+    for sub in (import_parser, plan_parser, post_parser):
+        _ = sub.add_argument("--checkout", type=Path, default=None, help="a checkout of the PR's repo, if not this one")
 
     args = parser.parse_args()
     try:
