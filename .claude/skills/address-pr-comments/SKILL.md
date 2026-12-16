@@ -196,7 +196,7 @@ For each comment:
 
 Phase 2 drains the queue: once at the end of Phase 1, or at each "Flush queue now". Within a batch, in this order:
 
-1. **For each queued code change:**
+1. **For each queued code change, one at a time:** finish it (edit, reply approval, commit, queue re-check) before editing any file for the next, however small or unrelated. When you ask for approval, its change is the only uncommitted one in the repo, so the user can review it alone in their IDE. Saving the user questions is no reason to batch. A follower isn't a separate change: its reply is normally approved with its covering comment's, and it shares that commit.
    - **Mark its decision bead in progress.**
    - **Plan it** (not with `--checkout`; see [Another repo's checkout](#another-repos-checkout)). Invoke the `Skill` tool with `skill: "create-issues"`, passing the comment, the agreed change and the decision bead's ID as `args`, and follow it to create the bd issue (why, design, Given/When/Then acceptance criteria) as a child of the decision bead (`--parent <decision bead id>`). Mark the issue in progress. Skip this for a trivial change, one with no design to record and no behavior to assert (a code comment, a TODO, a one-line docs fix): it gets no planning issue, and is made directly.
    - **Make the change.** With `--checkout`, make it and check it as [Another repo's checkout](#another-repos-checkout) says, in place of the three cases below.
