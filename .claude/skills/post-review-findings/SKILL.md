@@ -5,7 +5,7 @@ when_to_use: /post-review-findings, "post the review findings", "post these find
 user-invocable: true
 disable-model-invocation: true
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
-argument-hint: "[<pr number>] [--from <findings json or /code-review transcript>] [--commit <reviewed sha>]"
+argument-hint: "[<pr number>] [--from <findings json or /code-review transcript>] [--commit <reviewed sha>] [--checkout <path>]"
 ---
 
 # Post Review Findings
@@ -23,6 +23,13 @@ The findings are posted under the user's account, since that is the only identit
 - `<repo_root>` is the output of `git rev-parse --show-toplevel`. Work files go in `<repo_root>/tmp/` (gitignored): `<findings_file>` is `<repo_root>/tmp/review-findings-pr<pr>.json`, `<preview_file>` is `<repo_root>/tmp/review-preview-pr<pr>.md`, and `<approval_file>` is `<repo_root>/tmp/review-approval-pr<pr>.md`. If `<findings_file>` already exists from an earlier run, ask before overwriting it.
 - Everything needed to answer an AskUserQuestion goes in two places: a file written with a tool call first (`<approval_file>` for Step 6's approval, else `/tmp/<repo name>-pr<pr>-review-<topic>.md` (`<repo name>` being the NAME in the PR repo's OWNER/NAME), which only matters while its question is open, so it goes outside the repo under a path short enough to read in the question), and visible response text directly before the call, not in your thinking, a tool call's description or a tool's output, none of which the user reliably sees. The file is the part that can't fail silently: text meant as a message can end up in your thinking instead, where the user sees only a one-line summary of it. The dialog cuts off a long `question` field, so that field stays one or two lines naming the decision and giving the file's absolute path. Leave the options' `preview` fields empty: a dialog with previews hides every option's description.
 - Nothing is posted until the user has approved the preview in [Step 6](#step-6-get-approval). Posting is outward-facing and notifies the PR's participants.
+
+### Another repo's checkout
+
+With `--checkout <path>` (e.g. `/post-review-findings 42 --checkout /abs/path/to/clone`), the PR belongs to the repo checked out at that path. Stay in the current repo and run every script from here by the paths below, since the checkout may carry an older copy of these skills or none. Then:
+- Pass `--checkout <path>` to `post_review.py import`, `plan` and `post`, and to pr-comments' Read command. `review-agent` takes none.
+- `<repo_root>` is still the current repo, since the checkout may be a throwaway clone. A PR number repeats across repos, so `pr<pr>` in every work file's name under `<repo_root>/tmp/` becomes `<OWNER>.<NAME>-pr<pr>`, with the PR repo's OWNER and NAME. An owner name never contains a dot, so two repos never share a name.
+- Run your own git commands as `git -C <path> …`, and your own `gh` commands with `--repo <OWNER/NAME>`. Prefix those that reach GitHub with `env -u GITHUB_TOKEN -u GH_TOKEN`: a codespace's injected tokens reach only its own repo. The scripts need no prefix: they prefer the stored login themselves.
 
 ## Step 1: Identify the PR and the reviewed commit
 
@@ -194,4 +201,4 @@ Give the user:
 - the review URL;
 - the number of findings posted, by placement;
 - anything you dropped or left out, and why;
-- the next step: `/address-pr-comments <pr>`.
+- the next step: `/address-pr-comments <pr>`, with `--checkout <path>` if this run had it.
