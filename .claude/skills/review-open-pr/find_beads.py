@@ -77,9 +77,9 @@ def _git_lines(*args: str) -> list[str]:
     return lines
 
 
-def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str, Any]]:
+def stacked_on_prs(*, base_branch: str, base: str, commit: str, other_repo: str | None) -> list[dict[str, Any]]:
     in_range = set(_git_lines("log", "--format=%H", f"{base}..{commit}"))
-    merged = gh_rest(
+    list_merged = [
         "pr",
         "list",
         "--state",
@@ -90,7 +90,11 @@ def stacked_on_prs(*, base_branch: str, base: str, commit: str) -> list[dict[str
         str(MERGED_PR_LIMIT),
         "--json",
         "number,headRefOid",
-    )
+    ]
+    if other_repo is not None:
+        # in a checkout with several remotes, gh's own choice can be another repo than origin
+        list_merged.extend(["--repo", other_repo])
+    merged = gh_rest(*list_merged)
     return [{"pr": pr["number"], "head": pr["headRefOid"]} for pr in merged if pr["headRefOid"] in in_range]
 
 
@@ -187,7 +191,7 @@ def main() -> int:
     if args.checkout is not None:
         enter_checkout(args.checkout)
         other_repo = "/".join(owner_repo_from_remote())
-    stacked = stacked_on_prs(base_branch=args.base_branch, base=args.base, commit=args.commit)
+    stacked = stacked_on_prs(base_branch=args.base_branch, base=args.base, commit=args.commit, other_repo=other_repo)
     commits = own_commits(base=args.base, commit=args.commit, stacked_on=stacked)
     matches: list[dict[str, Any]] = []
     if beads is not None:
