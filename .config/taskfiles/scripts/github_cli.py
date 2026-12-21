@@ -24,6 +24,8 @@ def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) 
         raise CallFailedError(str(e)) from e
     except FileNotFoundError as e:
         raise CallFailedError(f"{args[0]} is not installed or not on PATH: {e}") from e
+    except OSError as e:
+        raise CallFailedError(f"{args[0]} could not be run: {e}") from e
 
 
 def output(completed: subprocess.CompletedProcess[str]) -> str:

@@ -33,6 +33,14 @@ class TestRunWithin:
         with pytest.raises(CallFailedError, match=rf"{missing} is not installed or not on PATH"):
             _ = run_within([missing], timeout_seconds=1, env=dict(os.environ))
 
+    def test_When_the_executable_cannot_be_run__Then_the_error_says_so(self, tmp_path: Path, faker: Faker):
+        not_executable = tmp_path / faker.word()
+        _ = not_executable.write_text("", encoding="utf-8")
+        not_executable.chmod(0o644)
+
+        with pytest.raises(CallFailedError, match=rf"{not_executable} could not be run"):
+            _ = run_within([str(not_executable)], timeout_seconds=1, env=dict(os.environ))
+
 
 class TestGhApi:
     """Tests for gh_api, run in this process against the fake gh."""
