@@ -9,16 +9,6 @@ Create a new ADR to document an architectural decision. ADRs capture the "why" b
 
 > ADRs were introduced by Michael Nygard in 2011. The core structure (Context, Decision, Consequences) remains the standard.
 
-## General Guidelines
-
-### Output Style
-
-- **Never explicitly mention TDD** in code, comments, commits, PRs, or issues
-- Write natural, descriptive code without meta-commentary about the development process
-- The code should speak for itself - TDD is the process, not the product
-
-Beads is available for task tracking. Use `bd` CLI commands to manage issues.
-
 ## Plan File Restriction
 
 **NEVER create, read, or update plan.md files.** Claude Code's internal planning files are disabled for this project. Use other methods to track implementation progress (e.g., comments, todo lists, or external tools).
