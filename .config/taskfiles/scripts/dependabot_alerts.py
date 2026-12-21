@@ -12,6 +12,7 @@ Exit 2 means the alerts couldn't be read: nothing on stdout, and gh's error on s
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from typing import TypedDict
@@ -22,6 +23,8 @@ _GH_EXIT_AUTH_REQUIRED = 4
 _TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
 # argparse's own status for bad arguments, so every exit without the alerts has the same one
 _EXIT_NO_ALERTS_READ = 2
+# Two parts of the characters GitHub allows in owner and repository names, so nothing else can reach the API path
+_OWNER_AND_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 
 
 class CallFailedError(Exception):
@@ -113,6 +116,12 @@ def _fields(alert: Alert) -> dict[str, object]:
     }
 
 
+def _is_owner_and_name(repo: str) -> bool:
+    if _OWNER_AND_NAME.fullmatch(repo) is None:
+        return False
+    return all(part not in (".", "..") for part in repo.split("/"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     _ = parser.add_argument("--repo", help="owner/name (default: the repository checked out in the current directory)")
@@ -121,6 +130,9 @@ def main() -> int:
     if repo_path is None:
         # gh fills these in from the current directory's checkout
         repo_path = "{owner}/{repo}"
+    elif not _is_owner_and_name(repo_path):
+        # The repo goes into the API path as it is, so anything else in it would ask GitHub for something other than alerts
+        parser.error(f"--repo must be owner/name, got {repo_path!r}")
     try:
         answer = _gh_api(f"repos/{repo_path}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp")
     except CallFailedError as e:

@@ -189,6 +189,46 @@ class TestDependabotAlertsScript:
         assert "Traceback" not in completed.stderr
         assert completed.stdout == ""
 
+    @pytest.mark.parametrize(
+        "suffix",
+        [
+            pytest.param("/issues?x=", id="extra-path-and-query"),
+            pytest.param("?per_page=1", id="query"),
+            pytest.param("#x", id="fragment"),
+            pytest.param("/..", id="extra-segment"),
+            pytest.param(" x", id="space"),
+            pytest.param("%2Fx", id="escaped-slash"),
+        ],
+    )
+    def test_Given_the_repo_is_not_just_owner_and_name__When_run__Then_it_exits_2_without_calling_gh(self, suffix: str):
+        completed = self._run("--repo", f"{self.repo}{suffix}")
+
+        assert completed.returncode == _EXIT_NO_ALERTS_READ
+        assert "owner/name" in completed.stderr
+        assert "Traceback" not in completed.stderr
+        assert completed.stdout == ""
+        assert self.fake_gh.calls() == []
+
+    @pytest.mark.parametrize("dots", [".", ".."])
+    def test_Given_a_repo_part_is_only_dots__When_run__Then_it_exits_2_without_calling_gh(self, dots: str):
+        owner, _ = self.repo.split("/")
+
+        completed = self._run("--repo", f"{owner}/{dots}")
+
+        assert completed.returncode == _EXIT_NO_ALERTS_READ
+        assert "owner/name" in completed.stderr
+        assert self.fake_gh.calls() == []
+
+    def test_Given_a_repo_name_with_dots_underscores_and_hyphens__When_run__Then_it_reads_that_repos_alerts(self):
+        owner, _ = self.repo.split("/")
+        repo = f"{owner}/.{self.faker.word()}_{self.faker.word()}-{self.faker.word()}.{self.faker.word()}"
+        self.fake_gh.respond(args=_alerts_args(repo), stdout=json.dumps([[]]))
+
+        completed = self._run("--repo", repo)
+
+        assert completed.returncode == 0, completed.stderr
+        assert self.fake_gh.calls() == [_alerts_args(repo)]
+
     def test_Given_gh_is_not_installed__When_run__Then_it_exits_2_naming_gh_on_stderr_and_nothing_on_stdout(self):
         missing_root = self.outside_any_checkout / "without-gh"
         missing_root.mkdir()
