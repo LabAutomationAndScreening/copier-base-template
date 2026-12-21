@@ -41,7 +41,6 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -51,6 +50,11 @@ from pathlib import Path
 from typing import Literal
 from typing import TypedDict
 
+from github_cli import CallFailedError
+from github_cli import gh_api
+from github_cli import output
+from github_cli import run_within
+
 REVIEWER_APP_SLUG = "coderabbitai"
 # GitHub names an app's bot account after the app
 _REVIEWER_LOGIN = f"{REVIEWER_APP_SLUG}[bot]"
@@ -59,16 +63,12 @@ _REVIEWER_LOGIN = f"{REVIEWER_APP_SLUG}[bot]"
 _REVIEWER_OPT_OUT = re.compile(r"@coderabbitai\s+ignore\b", re.IGNORECASE)
 
 _READ_PR_COMMENTS = Path(__file__).parents[3] / ".claude" / "skills" / "pr-comments" / "read.py"
-_GH_TIMEOUT_SECONDS = 30
 # read.py limits each of its own gh calls, but makes one more per thread a bot may have reacted in, one after another
 _READ_THREADS_TIMEOUT_SECONDS = 300
 # a blip in GitHub or the network shouldn't end a long wait
 MAX_CONSECUTIVE_FAILED_POLLS = 5
 # what gh prints when the PR or repo doesn't exist, or the credentials can't see it, which no retry fixes
 _NOT_FOUND_MARKER = "HTTP 404"
-# gh's exit status when it has no credentials at all (`gh help exit-codes`)
-_GH_EXIT_AUTH_REQUIRED = 4
-_TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
 # argparse's own status for bad arguments, so every exit without a verdict has the same one
 _EXIT_NO_VERDICT = 2
 
@@ -435,25 +435,6 @@ def report_json(*, pull_request: PullRequest, timed_out: bool, result: VerdictRe
     )
 
 
-class CallFailedError(Exception):
-    pass
-
-
-def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(  # noqa: S603 # gh and our own script are the only executables, and every value is its own argument
-            args, check=False, capture_output=True, text=True, timeout=timeout_seconds, env=env
-        )
-    except subprocess.TimeoutExpired as e:
-        raise CallFailedError(str(e)) from e
-
-
-def _output(completed: subprocess.CompletedProcess[str]) -> str:
-    if completed.returncode != 0:
-        raise CallFailedError(f"{completed.args} exited with {completed.returncode}:\n{completed.stderr}")
-    return completed.stdout
-
-
 class _Commit(TypedDict):
     sha: str
 
@@ -492,22 +473,8 @@ class _CheckRunsPage(TypedDict):
 # and the task runs this with a bare python3, so there is none.
 
 
-def _gh_api(path: str, *options: str) -> str:
-    """Return gh's answer, asked for with the stored login, or with the environment's token when none is stored.
-
-    gh itself prefers the token, but the GITHUB_TOKEN a codespace injects reaches only the codespace's own repository.
-    pr-comments' read.py chooses the same way.
-    """
-    args = ["gh", "api", path, *options]
-    env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
-    completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env_without_tokens)
-    if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
-        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=dict(os.environ))
-    return _output(completed)
-
-
 def _head_moved(pull_request: PullRequest) -> bool:
-    now: _PullRequestResponse = json.loads(_gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}"))
+    now: _PullRequestResponse = json.loads(gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}"))
     if now["head"]["sha"] != pull_request.head_sha:
         return True
     return False
@@ -518,13 +485,13 @@ def _read_pull_request(*, repo: str | None, pr_number: int) -> PullRequest:
     if repo_path is None:
         # gh fills these in from the current directory's checkout
         repo_path = "{owner}/{repo}"
-    pull_request: _PullRequestResponse = json.loads(_gh_api(f"repos/{repo_path}/pulls/{pr_number}"))
+    pull_request: _PullRequestResponse = json.loads(gh_api(f"repos/{repo_path}/pulls/{pr_number}"))
     full_name = pull_request["base"]["repo"]["full_name"]
     description = pull_request["body"]
     if description is None:
         description = ""
     head_sha = pull_request["head"]["sha"]
-    head_commit: _CommitResponse = json.loads(_gh_api(f"repos/{full_name}/commits/{head_sha}"))
+    head_commit: _CommitResponse = json.loads(gh_api(f"repos/{full_name}/commits/{head_sha}"))
     return PullRequest(
         repo=full_name,
         number=pr_number,
@@ -540,7 +507,7 @@ def _read_threads(*, repo: str, pr_number: int) -> list[Thread]:
         timeout_seconds=_READ_THREADS_TIMEOUT_SECONDS,
         env=dict(os.environ),
     )
-    threads: list[Thread] = json.loads(_output(completed))
+    threads: list[Thread] = json.loads(output(completed))
     return threads
 
 
@@ -548,10 +515,10 @@ def _current_verdict(pull_request: PullRequest) -> VerdictResult:
     # read first: the reviewer posts its review a few seconds before its check run completes, so once the run shows as
     # completed, every later read sees that review; read the other way round, the review could be missed
     check_run_pages: list[_CheckRunsPage] = json.loads(
-        _gh_api(f"repos/{pull_request.repo}/commits/{pull_request.head_sha}/check-runs", "--paginate", "--slurp")
+        gh_api(f"repos/{pull_request.repo}/commits/{pull_request.head_sha}/check-runs", "--paginate", "--slurp")
     )
     review_pages: list[list[Review]] = json.loads(
-        _gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}/reviews", "--paginate", "--slurp")
+        gh_api(f"repos/{pull_request.repo}/pulls/{pull_request.number}/reviews", "--paginate", "--slurp")
     )
     return compute_verdict(
         pull_request=pull_request,
