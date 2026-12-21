@@ -3,14 +3,18 @@ import os
 import random
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from dependabot_alerts import Alert
 from faker import Faker
+from pydantic import TypeAdapter
 
 from ..fake_gh import make_fake_gh
 
 _SCRIPT = Path(__file__).resolve().parents[3] / ".config" / "taskfiles" / "scripts" / "dependabot_alerts.py"
+_RECORDED_RESPONSES = Path(__file__).parent / "__recorded_responses__"
 
 _EXIT_NO_ALERTS_READ = 2
 _TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
@@ -18,6 +22,51 @@ _TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
 
 def _alerts_args(repo_path: str) -> list[str]:
     return ["api", f"repos/{repo_path}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp"]
+
+
+# Each printed field, and where GitHub's alert holds it
+_FIELD_PATHS: dict[str, tuple[str, ...]] = {
+    "number": ("number",),
+    "severity": ("security_advisory", "severity"),
+    "package": ("dependency", "package", "name"),
+    "ecosystem": ("dependency", "package", "ecosystem"),
+    "manifest": ("dependency", "manifest_path"),
+    "scope": ("dependency", "scope"),
+    "vulnerable": ("security_vulnerability", "vulnerable_version_range"),
+    "first_patched": ("security_vulnerability", "first_patched_version", "identifier"),
+    "ghsa": ("security_advisory", "ghsa_id"),
+    "cve": ("security_advisory", "cve_id"),
+    "summary": ("security_advisory", "summary"),
+    "url": ("html_url",),
+}
+
+
+def _recorded_open_alerts() -> list[Alert]:
+    """Return the open alerts GitHub listed for a repo, as one page of the script's own request.
+
+    The file is gh's `--paginate --slurp` answer for a repo generated from this template chain, cut down to the fields
+    the script reads, with their values as GitHub returned them. Which repo, and that both alerts are for the same
+    advisory, is arbitrary.
+    """
+    recorded = json.loads((_RECORDED_RESPONSES / "open_alerts.json").read_text(encoding="utf-8"))
+    return TypeAdapter(list[list[Alert]]).validate_python(recorded)[0]
+
+
+def _at(alert: Mapping[str, object], path: tuple[str, ...]) -> object:
+    value: object = alert
+    for key in path:
+        assert isinstance(value, Mapping)
+        value = value[key]
+    return value
+
+
+def _expected_line(alert: Alert) -> dict[str, object]:
+    """Return the line an alert with a patched version out is printed as."""
+    return {field: _at(alert, path) for field, path in _FIELD_PATHS.items()}
+
+
+def _printed_lines(stdout: str) -> list[dict[str, object]]:
+    return [TypeAdapter(dict[str, object]).validate_json(line) for line in stdout.splitlines()]
 
 
 class TestDependabotAlertsScript:
@@ -72,6 +121,49 @@ class TestDependabotAlertsScript:
 
         assert completed.returncode == 0, completed.stderr
         assert self.fake_gh.calls() == [_alerts_args(self.repo), _alerts_args(self.repo)]
+
+    def test_Given_open_alerts__When_run__Then_it_prints_each_alert_on_its_own_line_with_its_fixed_fields(self):
+        alerts = _recorded_open_alerts()
+        self.fake_gh.respond(args=_alerts_args(self.repo), stdout=json.dumps([alerts]))
+
+        completed = self._run("--repo", self.repo)
+
+        assert completed.returncode == 0, completed.stderr
+        assert _printed_lines(completed.stdout) == [_expected_line(alert) for alert in alerts]
+
+    def test_Given_the_alerts_span_two_pages__When_run__Then_it_prints_the_first_pages_alerts_before_the_seconds(self):
+        first, second = _recorded_open_alerts()
+        self.fake_gh.respond(args=_alerts_args(self.repo), stdout=json.dumps([[first], [second]]))
+
+        completed = self._run("--repo", self.repo)
+
+        assert completed.returncode == 0, completed.stderr
+        assert _printed_lines(completed.stdout) == [_expected_line(first), _expected_line(second)]
+
+    def test_Given_an_alert_has_no_patched_version_yet__When_run__Then_its_first_patched_is_null(self):
+        alert = random.choice(_recorded_open_alerts())
+        unpatched = {
+            **alert,
+            "security_vulnerability": {**alert["security_vulnerability"], "first_patched_version": None},
+        }
+        self.fake_gh.respond(args=_alerts_args(self.repo), stdout=json.dumps([[unpatched]]))
+
+        completed = self._run("--repo", self.repo)
+
+        assert completed.returncode == 0, completed.stderr
+        printed = _printed_lines(completed.stdout)
+        assert len(printed) == 1
+        assert printed[0]["number"] == alert["number"]
+        assert printed[0]["first_patched"] is None
+
+    def test_Given_no_open_alerts__When_run__Then_it_prints_nothing_and_exits_0(self):
+        self.fake_gh.respond(args=_alerts_args(self.repo), stdout=json.dumps([[]]))
+
+        completed = self._run("--repo", self.repo)
+
+        assert self.fake_gh.calls() == [_alerts_args(self.repo)]
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout == ""
 
     def test_When_run_without_a_repo__Then_it_asks_gh_for_the_alerts_of_the_repo_checked_out_where_it_runs(self):
         # gh fills these placeholders in from the checkout it runs in

@@ -1,0 +1,52 @@
+[
+  [
+    {
+      "number": 23,
+      "html_url": "https://github.com/LabAutomationAndScreening/ephemeral-pulumi-deploy/security/dependabot/23",
+      "dependency": {
+        "package": {
+          "name": "pypa/gh-action-pypi-publish",
+          "ecosystem": "actions"
+        },
+        "manifest_path": ".github/workflows/release.yaml",
+        "scope": "runtime"
+      },
+      "security_advisory": {
+        "severity": "critical",
+        "ghsa_id": "GHSA-5xjx-3w67-w9x9",
+        "cve_id": null,
+        "summary": "pypi-publish action revocation of CA in the chain that Sigstore uses in Trusted Publishing and Digital Attestations for PyPI"
+      },
+      "security_vulnerability": {
+        "vulnerable_version_range": "<= 1.14.2",
+        "first_patched_version": {
+          "identifier": "1.14.3"
+        }
+      }
+    },
+    {
+      "number": 22,
+      "html_url": "https://github.com/LabAutomationAndScreening/ephemeral-pulumi-deploy/security/dependabot/22",
+      "dependency": {
+        "package": {
+          "name": "pypa/gh-action-pypi-publish",
+          "ecosystem": "actions"
+        },
+        "manifest_path": ".github/workflows/publish.yaml",
+        "scope": "runtime"
+      },
+      "security_advisory": {
+        "severity": "critical",
+        "ghsa_id": "GHSA-5xjx-3w67-w9x9",
+        "cve_id": null,
+        "summary": "pypi-publish action revocation of CA in the chain that Sigstore uses in Trusted Publishing and Digital Attestations for PyPI"
+      },
+      "security_vulnerability": {
+        "vulnerable_version_range": "<= 1.14.2",
+        "first_patched_version": {
+          "identifier": "1.14.3"
+        }
+      }
+    }
+  ]
+]
