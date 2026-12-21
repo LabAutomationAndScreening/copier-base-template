@@ -59,7 +59,7 @@ repos:
         exclude: |
           (?x)^(
               .*/vendor_files/.*|
-              .*tests/.*/__[^/]*snapshots[^/]*__/.*|
+              .*tests/(.*/)?__[^/]*snapshots[^/]*__/.*|
               (?:.*/)?generated/.*|
           )$
       - id: end-of-file-fixer
@@ -70,7 +70,7 @@ repos:
               \.github/pull_request_template.md|
               template/\.github/pull_request_template.md|
               (?:.*/)?generated/.*|
-              .*tests/.*/__[^/]*snapshots[^/]*__/.*|
+              .*tests/(.*/)?__[^/]*snapshots[^/]*__/.*|
               .devcontainer/devcontainer-lock.json|
               .*\.copier-answers\.yml(\.jinja(-base)?)?|
               .*\.xml|
@@ -314,10 +314,10 @@ repos:
         # assert_called_once_with becomes assert_called_once, assert_called_with and assert_any_call become assert_called,
         # assert_awaited_once_with becomes assert_awaited_once, and assert_awaited_with and assert_any_await become
         # assert_awaited. When the argument count is what the test is about, the suppression comment can go
-        # on any line of the call, and must be followed by its reason, of at least two words (ASCII only, since pygrep
-        # matches as bytes), as a separate `# <reason>` comment, spaced exactly as in the hook's name since no formatter
-        # normalizes it. Other comments inside the call don't stop the check.
-        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]+\w)\S)[^\n]*\n)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]+\w)\S)[^\n]*\n)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]+\w)\S)[^\n]*\n)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]+\w)\S)'
+        # on any line of the call, and must be followed by its reason, of at least two words separated by a space or tab
+        # (ASCII only, since pygrep matches as bytes), as a separate `# <reason>` comment, spaced exactly as in the hook's
+        # name since no formatter normalizes it. Other comments inside the call don't stop the check.
+        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)'
         language: pygrep
         args: [--multiline]
         types: [python]
@@ -325,10 +325,10 @@ repos:
         name: "write a coverage pragma with its reason as a separate comment, exactly as `# pragma: no cover # <reason>`, `# pragma: no branch # <reason>` or `# pragma: exclude file # <reason>`"
         # .config/.coveragerc honors these pragmas only in that exact form, so one without a reason, or spelled any of the
         # other ways coverage's own defaults accept (no colon, upper case, `nocover`), excludes nothing and shows up only as
-        # missed lines. This names the line instead. The reason must hold at least two words, as for `# lint-ignore:`.
-        # A word is ASCII letters, digits and underscores only: pre-commit matches a pygrep entry as bytes, so `\w` can't
-        # match anything else, and .config/.coveragerc counts words the same way so the two agree.
-        entry: '(?!# pragma: (?:no cover|no branch|exclude file) # (?=[^\n]*\w[^\w\n]+\w)\S)(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
+        # missed lines. This names the line instead. The reason must hold at least two words separated by a space or tab,
+        # as for `# lint-ignore:`. A word is ASCII letters, digits and underscores only: pre-commit matches a pygrep entry
+        # as bytes, so `\w` can't match anything else, and .config/.coveragerc counts words the same way so the two agree.
+        entry: '(?!# pragma: (?:no cover|no branch|exclude file) # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
         language: pygrep
         types: [python]
         # coverage never measures test code, so a pragma there excludes nothing

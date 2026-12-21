@@ -38,6 +38,7 @@ class TestCoveragePragmaNeedsReasonHook:
         self.code = f"{faker.word()} = {faker.pyint()}"
         self.reason = faker.sentence()
         self.word = faker.word()
+        self.other_word = faker.word()
 
     @pytest.mark.parametrize(
         "pragma",
@@ -61,6 +62,10 @@ class TestCoveragePragmaNeedsReasonHook:
             pytest.param("# pragma: no cover # ", id="no-cover-with-an-empty-reason"),
             pytest.param("# pragma: no cover # ...", id="no-cover-with-a-reason-of-no-words"),
             pytest.param("# pragma: no cover # {word}", id="no-cover-with-a-one-word-reason"),
+            pytest.param("# pragma: no cover # {word}'s", id="no-cover-with-a-one-word-reason-holding-an-apostrophe"),
+            pytest.param("# pragma: no cover # {word}-{other_word}", id="no-cover-with-a-hyphenated-one-word-reason"),
+            pytest.param("# pragma: no cover # naïve", id="no-cover-with-a-one-word-reason-holding-a-non-ascii-letter"),
+            pytest.param("# pragma: no cover # 到達 不能", id="no-cover-whose-reason-has-no-ascii-word"),
             pytest.param("# pragma: no branch", id="no-branch-without-a-reason"),
             pytest.param("# pragma: exclude file", id="exclude-file-without-a-reason"),
             pytest.param("# pragma:no cover # {reason}", id="no-space-after-the-colon"),
@@ -71,24 +76,8 @@ class TestCoveragePragmaNeedsReasonHook:
         ],
     )
     def test_When_a_line_carries_a_malformed_pragma__Then_the_hook_flags_it(self, pragma: str):
-        line = f"{self.code}  {pragma.format(reason=self.reason, word=self.word)}"
+        line = f"{self.code}  {pragma.format(reason=self.reason, word=self.word, other_word=self.other_word)}"
 
         flagged = _hook_flags(line)
 
         assert flagged
-
-    @pytest.mark.parametrize(
-        ("reason", "expected_flagged"),
-        [
-            pytest.param("到達 不能", True, id="non-ascii-words-are-no-words"),
-            pytest.param("naïve", False, id="a-non-ascii-letter-splits-a-word"),
-        ],
-    )
-    def test_When_a_reason_holds_non_ascii_letters__Then_only_ascii_letters_count_as_word_characters(
-        self, reason: str, expected_flagged: bool
-    ):
-        line = f"{self.code}  # pragma: no cover # {reason}"
-
-        flagged = _hook_flags(line)
-
-        assert flagged is expected_flagged
