@@ -8,8 +8,6 @@ from pathlib import Path
 
 import pytest
 from dependabot_alerts import Alert
-from dependabot_alerts import CallFailedError
-from dependabot_alerts import run_within
 from faker import Faker
 from pydantic import TypeAdapter
 
@@ -240,17 +238,3 @@ class TestDependabotAlertsScript:
         assert "gh is not installed or not on PATH" in completed.stderr
         assert "Traceback" not in completed.stderr
         assert completed.stdout == ""
-
-
-class TestRunWithin:
-    """Tests for the time limit on each gh call, directly.
-
-    Through the script, a call that hangs takes its whole time limit.
-    """
-
-    def test_When_the_command_outlasts_the_limit__Then_the_error_names_the_command_and_the_limit(self):
-        timeout_seconds = 0.1
-        command_that_outlasts_it = [sys.executable, "-c", "import time; time.sleep(60)"]
-
-        with pytest.raises(CallFailedError, match=rf"time\.sleep.*timed out after {timeout_seconds} seconds"):
-            _ = run_within(command_that_outlasts_it, timeout_seconds=timeout_seconds, env=dict(os.environ))

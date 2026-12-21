@@ -11,24 +11,17 @@ Exit 2 means the alerts couldn't be read: nothing on stdout, and gh's error on s
 
 import argparse
 import json
-import os
 import re
-import subprocess
 import sys
 from typing import TypedDict
 
-_GH_TIMEOUT_SECONDS = 30
-# gh's exit status when it has no credentials at all (`gh help exit-codes`)
-_GH_EXIT_AUTH_REQUIRED = 4
-_TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
+from github_cli import CallFailedError
+from github_cli import gh_api
+
 # argparse's own status for bad arguments, so every exit without the alerts has the same one
 _EXIT_NO_ALERTS_READ = 2
 # Two parts of the characters GitHub allows in owner and repository names, so nothing else can reach the API path
 _OWNER_AND_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-
-
-class CallFailedError(Exception):
-    pass
 
 
 class _Package(TypedDict):
@@ -66,33 +59,6 @@ class Alert(TypedDict):
     dependency: _Dependency
     security_advisory: _Advisory
     security_vulnerability: _Vulnerability
-
-
-def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(  # noqa: S603 # gh is the only executable, and every value is its own argument
-            args, check=False, capture_output=True, text=True, timeout=timeout_seconds, env=env
-        )
-    except subprocess.TimeoutExpired as e:
-        raise CallFailedError(str(e)) from e
-    except FileNotFoundError as e:
-        raise CallFailedError(f"{args[0]} is not installed or not on PATH: {e}") from e
-
-
-def _gh_api(path: str, *options: str) -> str:
-    """Return gh's answer, asked for with the stored login, or with the environment's token when none is stored.
-
-    gh itself prefers the token, but the GITHUB_TOKEN a codespace injects reaches only the codespace's own repository,
-    and reading Dependabot alerts takes more than it grants. wait_for_ai_review.py chooses the same way.
-    """
-    args = ["gh", "api", path, *options]
-    env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
-    completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env_without_tokens)
-    if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
-        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=dict(os.environ))
-    if completed.returncode != 0:
-        raise CallFailedError(f"{completed.args} exited with {completed.returncode}:\n{completed.stderr}")
-    return completed.stdout
 
 
 def _fields(alert: Alert) -> dict[str, object]:
@@ -134,7 +100,8 @@ def main() -> int:
         # The repo goes into the API path as it is, so anything else in it would ask GitHub for something other than alerts
         parser.error(f"--repo must be owner/name, got {repo_path!r}")
     try:
-        answer = _gh_api(f"repos/{repo_path}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp")
+        # gh_api asks with the stored login first: the GITHUB_TOKEN a codespace injects can't read Dependabot alerts
+        answer = gh_api(f"repos/{repo_path}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp")
     except CallFailedError as e:
         print(e, file=sys.stderr)  # noqa: T201 # the error is the script's output when there are no alerts to print
         return _EXIT_NO_ALERTS_READ
