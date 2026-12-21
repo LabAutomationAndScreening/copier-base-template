@@ -85,7 +85,10 @@ def _fields(alert: Alert) -> dict[str, object]:
 def _is_owner_and_name(repo: str) -> bool:
     if _OWNER_AND_NAME.fullmatch(repo) is None:
         return False
-    return all(part.strip(".") != "" for part in repo.split("/"))
+    for part in repo.split("/"):
+        if part.strip(".") == "":
+            return False
+    return True
 
 
 def main() -> int:
