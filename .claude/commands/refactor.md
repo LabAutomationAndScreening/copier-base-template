@@ -123,5 +123,3 @@ When refactoring implementation, watch for **Peeping Tom** tests that:
 - Break on any refactoring even when behavior is preserved
 
 If tests fail after a pure refactoring (no behavior change), consider whether the tests are testing implementation rather than behavior.
-
-1. **Consistency check** - Look for inconsistent patterns, naming conventions, or structure across the codebase
