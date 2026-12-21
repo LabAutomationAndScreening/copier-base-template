@@ -8,8 +8,9 @@ import sys
 import tokenize
 from pathlib import Path
 
-# a reason must follow as its own comment, of at least two words, since a single word explains nothing
-_SUPPRESSION = re.compile(r"# lint-ignore: helpers-before-tests # (?=[^\n]*\w[^\w\n]+\w)\S")
+# a reason must follow as its own comment, of at least two words separated by a space or tab, since a single word
+# explains nothing
+_SUPPRESSION = re.compile(r"# lint-ignore: helpers-before-tests # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S")
 _HOW_TO_FIX = (
     "Move each member listed above the first test case it follows; when it serves only some tests, group it with "
     "them in a `Test...` class, or move them to a file of their own, rather than moving it far from its users. To "

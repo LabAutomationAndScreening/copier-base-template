@@ -293,11 +293,20 @@ def test_When_a_helper_following_a_test_case_carries_a_suppression_whose_reason_
     assert f"{test_file}:{helper_line}: {helper}" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "reason",
+    [
+        pytest.param("{word}", id="a-plain-word"),
+        pytest.param("{word}'s", id="a-word-holding-an-apostrophe"),
+        pytest.param("{word}-{other_word}", id="a-hyphenated-word"),
+    ],
+)
 def test_When_a_helper_following_a_test_case_carries_a_suppression_whose_reason_is_one_word__Then_the_hook_fails_naming_the_helper_s_location(
-    tmp_path: Path,
+    tmp_path: Path, reason: str
 ):
     helper = f"_{_random_identifier()}"
-    helper_definition = f"def {helper}():  # lint-ignore: helpers-before-tests # {_random_identifier()}"
+    one_word = reason.format(word=_random_identifier(), other_word=_random_identifier())
+    helper_definition = f"def {helper}():  # lint-ignore: helpers-before-tests # {one_word}"
     source = f"""def test_{_random_identifier()}():
     pass
 
