@@ -207,11 +207,16 @@ class TestDependabotAlertsScript:
         assert completed.stdout == ""
         assert self.fake_gh.calls() == []
 
-    @pytest.mark.parametrize("dots", [".", ".."])
-    def test_Given_a_repo_part_is_only_dots__When_run__Then_it_exits_2_without_calling_gh(self, dots: str):
-        owner, _ = self.repo.split("/")
+    @pytest.mark.parametrize("dots", [".", "..", "..."])
+    @pytest.mark.parametrize("part", ["owner", "name"])
+    def test_Given_a_repo_part_is_only_dots__When_run__Then_it_exits_2_without_calling_gh(self, dots: str, part: str):
+        owner, name = self.repo.split("/")
+        if part == "owner":
+            owner = dots
+        else:
+            name = dots
 
-        completed = self._run("--repo", f"{owner}/{dots}")
+        completed = self._run("--repo", f"{owner}/{name}")
 
         assert completed.returncode == _EXIT_NO_ALERTS_READ
         assert "owner/name" in completed.stderr
