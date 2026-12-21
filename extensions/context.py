@@ -127,7 +127,7 @@ class ContextUpdater(ContextHook):
         #######
         context["gha_pnpm_setup"] = "v2.1.0"
         context["gha_download_artifact"] = "v8.0.2"
-        context["gha_github_script"] = "v7.0.1"
+        context["gha_github_script"] = "v8.0.0"
         context["gha_setup_buildx"] = "v4.4.1"
         context["buildx_version"] = "v0.37.1"
         context["gha_docker_build_push"] = "v7.4.0"
