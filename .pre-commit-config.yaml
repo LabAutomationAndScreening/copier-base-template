@@ -317,7 +317,7 @@ repos:
         # on any line of the call, and must be followed by its reason, of at least two words separated by a space or tab
         # (ASCII only, since pygrep matches as bytes), as a separate `# <reason>` comment, spaced exactly as in the hook's
         # name since no formatter normalizes it. Other comments inside the call don't stop the check.
-        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S)'
+        entry: '\.assert_(called_once_with|called_with|any_call|awaited_once_with|awaited_with|any_await)\((?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:(?:\w+\.)*ANY\b(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*(?:,(?:\s|#(?! lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)[^\n]*\n)*)?)+\)(?![^\n]*# lint-ignore: no-mock-assert-with-only-any # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)'
         language: pygrep
         args: [--multiline]
         types: [python]
@@ -328,7 +328,7 @@ repos:
         # missed lines. This names the line instead. The reason must hold at least two words separated by a space or tab,
         # as for `# lint-ignore:`. A word is ASCII letters, digits and underscores only: pre-commit matches a pygrep entry
         # as bytes, so `\w` can't match anything else, and .config/.coveragerc counts words the same way so the two agree.
-        entry: '(?!# pragma: (?:no cover|no branch|exclude file) # (?=[^\n]*\w[^\w\n]*[ \t][^\w\n]*\w)\S)(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
+        entry: '(?!# pragma: (?:no cover|no branch|exclude file) # (?=[^\n]*\w[^\w\n \t]*[ \t][^\w\n]*\w)\S)(?i:#\s*pragma[:\s]?\s*(?:no\s*cover|no\s*branch|exclude file))'
         language: pygrep
         types: [python]
         # coverage never measures test code, so a pragma there excludes nothing
