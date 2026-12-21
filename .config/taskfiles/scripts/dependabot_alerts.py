@@ -44,10 +44,14 @@ def _gh_api(path: str, *options: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    _ = parser.add_argument("--repo", required=True)
+    _ = parser.add_argument("--repo", help="owner/name (default: the repository checked out in the current directory)")
     args = parser.parse_args()
+    repo_path: str | None = args.repo
+    if repo_path is None:
+        # gh fills these in from the current directory's checkout
+        repo_path = "{owner}/{repo}"
     try:
-        _ = _gh_api(f"repos/{args.repo}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp")
+        _ = _gh_api(f"repos/{repo_path}/dependabot/alerts?state=open&per_page=100", "--paginate", "--slurp")
     except CallFailedError as e:
         print(e, file=sys.stderr)  # noqa: T201 # the error is the script's output when there are no alerts to print
         return _EXIT_NO_ALERTS_READ

@@ -1,0 +1,1 @@
+../../../../.config/taskfiles/scripts/dependabot_alerts.py

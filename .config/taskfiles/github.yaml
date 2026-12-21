@@ -14,3 +14,9 @@ tasks:
       vars: [PR]
     cmds:
       - python3 ./.config/taskfiles/scripts/wait_for_ai_review.py {{.PR | shellQuote}}{{if .REPO}} --repo {{.REPO | shellQuote}}{{end}}{{if .GRACE_MINUTES}} --grace-minutes {{.GRACE_MINUTES | shellQuote}}{{end}}{{if .DEADLINE_MINUTES}} --deadline-minutes {{.DEADLINE_MINUTES | shellQuote}}{{end}}
+
+  dependabot-alerts:
+    desc: Prints the repo's open Dependabot security alerts, every severity and ecosystem, one JSON object per line (`task dependabot-alerts`); nothing printed means none are open. Each object has the alert's number, severity, package, ecosystem, manifest, scope (runtime or development), vulnerable version range, first patched version, GHSA and CVE IDs, summary and URL; open the URL for the full advisory. Exit 2 means the alerts couldn't be read, with gh's error on stderr. Optional REPO=owner/name (default the current repo)
+    silent: true
+    cmds:
+      - python3 ./.config/taskfiles/scripts/dependabot_alerts.py{{if .REPO}} --repo {{.REPO | shellQuote}}{{end}}

@@ -73,6 +73,16 @@ class TestDependabotAlertsScript:
         assert completed.returncode == 0, completed.stderr
         assert self.fake_gh.calls() == [_alerts_args(self.repo), _alerts_args(self.repo)]
 
+    def test_When_run_without_a_repo__Then_it_asks_gh_for_the_alerts_of_the_repo_checked_out_where_it_runs(self):
+        # gh fills these placeholders in from the checkout it runs in
+        current_repo = "{owner}/{repo}"
+        self.fake_gh.respond(args=_alerts_args(current_repo), stdout=json.dumps([[]]))
+
+        completed = self._run()
+
+        assert completed.returncode == 0, completed.stderr
+        assert self.fake_gh.calls() == [_alerts_args(current_repo)]
+
     def test_When_gh_fails__Then_it_exits_2_with_ghs_error_on_stderr_and_nothing_on_stdout(self):
         error = self.faker.sentence()
         self.fake_gh.respond(args=_alerts_args(self.repo), stderr=error, exit_code=1)
