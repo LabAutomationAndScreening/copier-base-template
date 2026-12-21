@@ -65,10 +65,15 @@ class Alert(TypedDict):
     security_vulnerability: _Vulnerability
 
 
-def _run_gh(args: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 # gh is the only executable, and every value is its own argument
-        args, check=False, capture_output=True, text=True, timeout=_GH_TIMEOUT_SECONDS, env=env
-    )
+def run_within(args: list[str], *, timeout_seconds: float, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(  # noqa: S603 # gh is the only executable, and every value is its own argument
+            args, check=False, capture_output=True, text=True, timeout=timeout_seconds, env=env
+        )
+    except subprocess.TimeoutExpired as e:
+        raise CallFailedError(str(e)) from e
+    except FileNotFoundError as e:
+        raise CallFailedError(f"{args[0]} is not installed or not on PATH: {e}") from e
 
 
 def _gh_api(path: str, *options: str) -> str:
@@ -79,9 +84,9 @@ def _gh_api(path: str, *options: str) -> str:
     """
     args = ["gh", "api", path, *options]
     env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
-    completed = _run_gh(args, env=env_without_tokens)
+    completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env_without_tokens)
     if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
-        completed = _run_gh(args, env=dict(os.environ))
+        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=dict(os.environ))
     if completed.returncode != 0:
         raise CallFailedError(f"{completed.args} exited with {completed.returncode}:\n{completed.stderr}")
     return completed.stdout
