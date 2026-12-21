@@ -208,7 +208,7 @@ Show the complete ADR content and ask user to confirm before writing.
 After creation, suggest:
 
 - Review the ADR for completeness
-- Commit with `/commit`
+- Commit it
 
 ## Tips for Good ADRs
 
@@ -236,5 +236,4 @@ To supersede an existing ADR:
 
 ## Integration with Other Commands
 
-- After creating: Commit with `/commit`
 - If decision needs discussion: Create issue with `/create-issues`
