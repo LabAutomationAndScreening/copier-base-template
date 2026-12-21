@@ -97,11 +97,10 @@ This phase is **not part of the regular TDD workflow** and must only be applied 
 
 ### General Information
 
-- Sometimes the test output shows as no tests have been run when a new test is failing due to a missing import or constructor. In such cases, allow the agent to create simple stubs. Ask them if they forgot to create a stub if they are stuck.
+- When a new test fails only because an import or constructor doesn't exist yet (the runner may report that no tests ran), create the simplest stub that lets it run.
 - It is never allowed to introduce new logic without evidence of relevant failing tests. However, stubs and simple implementation to make imports and test infrastructure work is fine.
 - In the refactor phase, it is perfectly fine to refactor both test and implementation code. That said, completely new functionality is not allowed. Types, clean up, abstractions, and helpers are allowed as long as they do not introduce new behavior.
 - Adding types, interfaces, or a constant in order to replace magic values is perfectly fine during refactoring.
-- Provide the agent with helpful directions so that they do not get stuck when blocking them.
 
 ## Code Complexity Signals
 
@@ -124,5 +123,3 @@ When refactoring implementation, watch for **Peeping Tom** tests that:
 - Break on any refactoring even when behavior is preserved
 
 If tests fail after a pure refactoring (no behavior change), consider whether the tests are testing implementation rather than behavior.
-
-1. **Consistency check** - Look for inconsistent patterns, naming conventions, or structure across the codebase
