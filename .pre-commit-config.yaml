@@ -59,7 +59,7 @@ repos:
         exclude: |
           (?x)^(
               .*/vendor_files/.*|
-              .*tests/.*/__[^/]*snapshots[^/]*__/.*|
+              .*tests/(.*/)?__[^/]*snapshots[^/]*__/.*|
               (?:.*/)?generated/.*|
           )$
       - id: end-of-file-fixer
@@ -70,7 +70,7 @@ repos:
               \.github/pull_request_template.md|
               template/\.github/pull_request_template.md|
               (?:.*/)?generated/.*|
-              .*tests/.*/__[^/]*snapshots[^/]*__/.*|
+              .*tests/(.*/)?__[^/]*snapshots[^/]*__/.*|
               .devcontainer/devcontainer-lock.json|
               .*\.copier-answers\.yml(\.jinja(-base)?)?|
               .*\.xml|
