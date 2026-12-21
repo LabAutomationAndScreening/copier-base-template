@@ -56,13 +56,6 @@ Use the GitHub CLI to fetch issue details:
 gh issue view [ISSUE_NUMBER] --json title,body,labels,comments,state
 ```
 
-If the `gh` CLI is not installed or authenticated, show:
-
-```
-GitHub CLI not available or not authenticated!
-Run: gh auth login
-```
-
 **Step 3: Use Issue as Discovery Input**
 
 - Title → Feature name
