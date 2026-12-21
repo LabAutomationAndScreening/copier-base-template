@@ -23,6 +23,9 @@ if works_with == "stored-login" and has_token:
 if works_with == "token" and not has_token:
     sys.stderr.write("To get started with GitHub CLI, please run:  gh auth login\\n")
     sys.exit(4)
+if (state / "refuse-gh-repo").exists() and "GH_REPO" in os.environ:
+    sys.stderr.write("fake gh: GH_REPO is set, so gh would take the repo from it rather than the checkout\\n")
+    sys.exit(1)
 responses = json.loads((state / "responses.json").read_text())
 key = json.dumps(args)
 if args[:2] == ["api", "graphql"]:
@@ -62,6 +65,10 @@ class FakeGh:
     def work_only_with_token(self) -> None:
         """Fail every call made without a token in the environment, as gh does when nobody is logged in."""
         _ = (self.state_dir / "works-with").write_text("token", encoding="utf-8")
+
+    def refuse_gh_repo(self) -> None:
+        """Fail every call made with GH_REPO in the environment, which gh obeys over the checkout's remote."""
+        _ = (self.state_dir / "refuse-gh-repo").write_text("", encoding="utf-8")
 
     def fail_before_responding(self, *, args: list[str], stderr: str, failures_before_each: list[int]) -> None:
         """Put failed calls in front of the answers already registered for these arguments.

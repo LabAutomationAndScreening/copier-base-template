@@ -7,6 +7,8 @@ _GH_TIMEOUT_SECONDS = 30
 # gh's exit status when it has no credentials at all (`gh help exit-codes`)
 _GH_EXIT_AUTH_REQUIRED = 4
 _TOKEN_NAMES = ("GH_TOKEN", "GITHUB_TOKEN")
+# gh takes {owner}/{repo} from this over the checkout's remote, and a path that names its repo doesn't need it
+_REPO_OVERRIDE = "GH_REPO"
 
 
 class CallFailedError(Exception):
@@ -34,11 +36,13 @@ def gh_api(path: str, *options: str) -> str:
     """Return gh's answer, asked for with the stored login, or with the environment's token when none is stored.
 
     gh itself prefers the token, but the GITHUB_TOKEN a codespace injects reaches only the codespace's own repository.
-    pr-comments' read.py chooses the same way.
+    pr-comments' read.py chooses the same way. GH_REPO is left out of both, so `{owner}/{repo}` in the path always
+    means the repository checked out in the current directory.
     """
     args = ["gh", "api", path, *options]
-    env_without_tokens = {name: value for name, value in os.environ.items() if name not in _TOKEN_NAMES}
+    env = {name: value for name, value in os.environ.items() if name != _REPO_OVERRIDE}
+    env_without_tokens = {name: value for name, value in env.items() if name not in _TOKEN_NAMES}
     completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env_without_tokens)
     if completed.returncode == _GH_EXIT_AUTH_REQUIRED:
-        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=dict(os.environ))
+        completed = run_within(args, timeout_seconds=_GH_TIMEOUT_SECONDS, env=env)
     return output(completed)

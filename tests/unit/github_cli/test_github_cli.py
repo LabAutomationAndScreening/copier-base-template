@@ -75,6 +75,20 @@ class TestGhApi:
         assert returned == answer
         assert self.fake_gh.calls() == [["api", self.path], ["api", self.path]]
 
+    @pytest.mark.parametrize("login", ["stored-login", "token"])
+    def test_Given_GH_REPO_is_set__When_called__Then_gh_runs_without_it(self, login: str):
+        self.monkeypatch.setenv("GH_REPO", f"{self.faker.user_name()}/{self.faker.slug()}")
+        self.fake_gh.refuse_gh_repo()
+        if login == "token":
+            self._set_a_token()
+            self.fake_gh.work_only_with_token()
+        answer = self.faker.sentence()
+        self.fake_gh.respond(args=["api", self.path], stdout=answer)
+
+        returned = gh_api(self.path)
+
+        assert returned == answer
+
     def test_When_given_options__Then_they_follow_the_path(self):
         options = [f"--{self.faker.word()}", f"--{self.faker.word()}"]
         answer = self.faker.sentence()
