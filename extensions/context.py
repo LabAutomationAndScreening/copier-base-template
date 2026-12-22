@@ -53,7 +53,7 @@ class ContextUpdater(ContextHook):
         # Pinned exactly because boto3 and boto3-stubs[all] share it, so the stubs always describe the installed boto3. 1.44.7 is
         # the newest that installs: later boto3-stubs[all], through at least 1.45.1, need mypy-boto3-* versions PyPI lacks.
         context["boto3_version"] = "==1.44.7"
-        context["ephemeral_pulumi_deploy_version"] = ">=0.0.9"
+        context["ephemeral_pulumi_deploy_version"] = ">=0.0.10"
         context["pydantic_version"] = ">=2.14.4"
         context["typing_extensions_version"] = ">=4.16.0"
         context["pyinstaller_version"] = ">=6.22.3"
