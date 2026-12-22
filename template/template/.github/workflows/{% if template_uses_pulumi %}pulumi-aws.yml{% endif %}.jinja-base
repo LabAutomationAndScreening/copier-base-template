@@ -148,7 +148,7 @@ jobs:
           deploy-script-name: ${{ inputs.DEPLOY_SCRIPT_NAME }}
           aws-region: ${{ inputs.AWS_REGION }}
           aws-account-id: ${{ inputs.AWS_ACCOUNT_ID }}
-          cli-action: "--destroy"
+          cli-action: "--destroy --ignore-missing-stack"
 
       - name: Preview
         uses: ./.github/actions/pulumi_ephemeral_deploy
