@@ -151,7 +151,7 @@ _tasks:
         grep -qF -- '- "{src,tests}/**/*.py"' template/.claude/rules/pulumi.md
         sed -i 's|"infrastructure/tests/\*\*/\*\.py"|"tests/**/*.py"|' template/.claude/rules/pulumi-testing.md
         grep -qF -- '- "tests/**/*.py"' template/.claude/rules/pulumi-testing.md
-    when: "{{ template_has_pulumi_at_repo_root }}"
+    when: "{{ template_uses_pulumi and template_has_pulumi_at_repo_root }}"
   - command: |
         python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/copier_provenance.py' \
             '{{ _copier_conf.src_path }}/template' \

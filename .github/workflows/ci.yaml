@@ -240,6 +240,7 @@ jobs:
             done
           }
           check false false "" ""
+          check false true "" ""
           check true false "infrastructure/**/*.py" "infrastructure/tests/**/*.py"
           check true true "{src,tests}/**/*.py" "tests/**/*.py"
 
