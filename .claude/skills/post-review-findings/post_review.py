@@ -1073,8 +1073,10 @@ def has_one_hour_prompt_cache(session_id: str) -> bool:
         if not transcript_line.strip():
             continue
         entry = json.loads(transcript_line)
+        if entry.get("type") != "assistant":
+            continue
         message = entry.get("message")
-        if entry.get("type") != "assistant" or not isinstance(message, dict):
+        if not isinstance(message, dict):
             continue
         usage = message.get("usage")
         if not isinstance(usage, dict):
