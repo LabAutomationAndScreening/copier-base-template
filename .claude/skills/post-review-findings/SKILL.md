@@ -27,7 +27,7 @@ The findings are posted under the user's account, since that is the only identit
 ### Another repo's checkout
 
 With `--checkout <path>` (e.g. `/post-review-findings 42 --checkout /abs/path/to/clone`), the PR belongs to the repo checked out at that path. Stay in the current repo and run every script from here by the paths below, since the checkout may carry an older copy of these skills or none. Then:
-- Pass `--checkout <path>` to `post_review.py import`, `plan` and `post`, and to pr-comments' Read command. `review-agent` takes none.
+- Pass `--checkout <path>` to `post_review.py import`, `plan` and `post`, and to pr-comments' Read command. `review-agent` and `session-cache` take none.
 - `<repo_root>` is still the current repo, since the checkout may be a throwaway clone. A PR number repeats across repos, so `pr<pr>` in every work file's name under `<repo_root>/tmp/` becomes `<OWNER>.<NAME>-pr<pr>`, with the PR repo's OWNER and NAME. An owner name never contains a dot, so two repos never share a name.
 - Run your own git commands as `git -C <path> …`, and your own `gh` commands with `--repo <OWNER/NAME>`. Prefix those that reach GitHub with `env -u GITHUB_TOKEN -u GH_TOKEN`: a codespace's injected tokens reach only its own repo. The scripts need no prefix: they prefer the stored login themselves.
 
