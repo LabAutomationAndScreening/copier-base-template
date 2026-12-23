@@ -145,9 +145,7 @@ class ContextUpdater(ContextHook):
         context["helm_unittest_version"] = "v1.2.1"
         context["gha_azure_setup_kubectl"] = "v5.2.0"
         context["kubectl_version"] = "v1.37.0"
-        context["gha_windows_runner"] = (
-            "windows-2025"  # a label naming a Visual Studio version, such as windows-2025-vs2026, is deprecated once the next version is out https://github.com/actions/runner-images/issues/15373
-        )
+        context["gha_windows_runner"] = "windows-2025"
         context["gha_short_timeout_minutes"] = "2"
         context["gha_medium_timeout_minutes"] = "8"
         context["gha_long_timeout_minutes"] = "15"
