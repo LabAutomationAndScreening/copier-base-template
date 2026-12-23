@@ -7,6 +7,7 @@
 Usage:
   post_review.py import (--from <file> | --agent <id>) --pr <number> --commit <sha> --out <findings file> [--model <id>] [--effort <level>] [--checkout PATH]
   post_review.py review-agent
+  post_review.py session-cache
   post_review.py plan --findings-file <findings file> [--preview <markdown file>] [--resume] [--checkout PATH]
   post_review.py post --findings-file <findings file> --head <approved pr_head> --base <approved pr_base> [--resume] [--checkout PATH]
 
@@ -29,6 +30,8 @@ import  Reads either a file holding the JSON array of findings /code-review repo
         `line` refers to, when that is not reviewed_commit.
 review-agent  Prints {"review_agent": <id>}: the ID of the /code-review agent this session (CLAUDE_CODE_SESSION_ID)
         is running in the background, so the ID --agent needs can be recorded before the review finishes.
+session-cache  Prints {"one_hour_prompt_cache": true} when this session's own prompt cache lasts an hour, and false when
+        it lasts five minutes, so a caller can tell whether waking the session now and then keeps that cache alive.
 plan   Prints, as JSON, where each finding would be posted and anything that must be resolved first. Posts nothing.
         With --preview, also writes the review body and every comment, exactly as they would be posted, to a
         markdown file for the user to read.
@@ -1053,11 +1056,59 @@ def running_review_agent(session_id: str) -> str:
     return running[0]
 
 
-def cmd_review_agent(_args: argparse.Namespace) -> None:  # noqa: ARG001 # main() calls every subcommand's handler with the parsed args; this one takes no options
+def _session_transcript(session_id: str) -> Path:
+    projects_dir = _claude_projects_dir()
+    matches = sorted(projects_dir.glob(f"*/{session_id}.jsonl"))
+    if not matches:
+        raise InputError(f"no transcript named {session_id}.jsonl under {projects_dir}")
+    if len(matches) > 1:
+        raise InputError(f"several transcripts for session {session_id}: {', '.join(str(path) for path in matches)}")
+    return matches[0]
+
+
+def has_one_hour_prompt_cache(session_id: str) -> bool:
+    """Return whether this Claude Code session's latest prompt cache write lasts an hour rather than five minutes.
+
+    Each assistant entry of the session's transcript records how many tokens its request wrote to the cache at each
+    lifetime. Only the latest write counts, because Claude Code can change the lifetime mid-session: a subscription
+    drops from an hour to five minutes when it goes past its plan's limit and draws on usage credits.
+    """
+    for transcript_line in reversed(_session_transcript(session_id).read_text("utf-8").splitlines()):
+        if not transcript_line.strip():
+            continue
+        entry = json.loads(transcript_line)
+        if entry.get("type") != "assistant":
+            continue
+        message = entry.get("message")
+        if not isinstance(message, dict):
+            continue
+        usage = message.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        cache_creation = usage.get("cache_creation")
+        if not isinstance(cache_creation, dict):
+            continue
+        if cache_creation.get("ephemeral_1h_input_tokens"):
+            return True
+        if cache_creation.get("ephemeral_5m_input_tokens"):
+            return False
+    raise InputError(f"the transcript of session {session_id} records no prompt cache write")
+
+
+def _current_session_id() -> str:
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session_id:
         raise InputError("CLAUDE_CODE_SESSION_ID is not set; run this from a Bash command in the Claude Code session")
-    _ = sys.stdout.write(json.dumps({"review_agent": running_review_agent(session_id)}) + "\n")
+    return session_id
+
+
+def cmd_review_agent(_args: argparse.Namespace) -> None:  # noqa: ARG001 # main() calls every subcommand's handler with the parsed args; this one takes no options
+    _ = sys.stdout.write(json.dumps({"review_agent": running_review_agent(_current_session_id())}) + "\n")
+
+
+def cmd_session_cache(_args: argparse.Namespace) -> None:  # noqa: ARG001 # main() calls every subcommand's handler with the parsed args; this one takes no options
+    one_hour = has_one_hour_prompt_cache(_current_session_id())
+    _ = sys.stdout.write(json.dumps({"one_hour_prompt_cache": one_hour}) + "\n")
 
 
 def cmd_import(args: argparse.Namespace) -> None:
@@ -1208,6 +1259,11 @@ def main() -> None:
         "review-agent", help="print the ID of the /code-review agent this session is running in the background"
     )
     review_agent_parser.set_defaults(handler=cmd_review_agent)
+
+    session_cache_parser = subparsers.add_parser(
+        "session-cache", help="print whether this session's own prompt cache lasts an hour"
+    )
+    session_cache_parser.set_defaults(handler=cmd_session_cache)
 
     plan_parser = subparsers.add_parser("plan", help="show where each finding would be posted, posting nothing")
     _ = plan_parser.add_argument("--findings-file", required=True, type=_absolute_path)

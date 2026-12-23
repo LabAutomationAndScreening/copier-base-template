@@ -4,7 +4,7 @@ description: Reviews an open PR with the built-in /code-review, reporting every 
 when_to_use: /review-open-pr, "review this PR and post the findings", "review PR N with all findings", "run the full AI review on the open PR".
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/review-open-pr/find_beads.py *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage
+allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/review-open-pr/find_beads.py *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage, CronCreate, CronDelete, CronList
 argument-hint: "[low|medium|high|xhigh|max] [<pr number>] [--checkout <path>]"
 ---
 
@@ -88,6 +88,10 @@ row that applies, instead of starting over. Tell the user which stage you found 
 | `stage` is `imported` | The reviewer can't be resumed from a new session, so its set-aside candidates and refuted checks are lost. Ask the user whether to continue without them (Step 4.3, then Step 5) or to start again. |
 | `stage` is `reviewing` | The review ended with its session. If `import --agent <review_agent>` finds a report, it is complete: import it (Step 4.1), then treat it like `imported`. If not, start again. |
 | anything earlier, or no `run.json` | Start again. |
+
+Whichever row applies, first run CronList and delete any keep-alive job for this PR's review (Step 3) with
+CronDelete: `claude --resume` and `--continue` restore the session's recurring jobs, but the review the job waited
+for ended with the earlier session.
 
 Before carrying on, redo Step 1's checks against the PR as it is now: still `OPEN`; `headRefOid` still the
 recorded reviewed commit (if not, tell the user the findings are for the old head and ask whether to continue
@@ -307,15 +311,30 @@ If the review runs in the background, its ID is needed before it finishes: a ses
 only import the finished report by that ID (see [Resuming](#resuming-an-interrupted-run)), and the Skill tool's
 result names the agent only as `code-review`. So right away run
 `.claude/skills/post-review-findings/post_review.py review-agent`, record the ID it prints as `review_agent` and
-set `stage` to `reviewing` in `run.json`, then end your turn and wait for its task notification. If
-`review-agent` fails, leave `review_agent` null, set `stage` to `reviewing` anyway, and tell the user the run
-can't be resumed until the notification arrives; then wait the same way. Don't poll,
-and don't review the code yourself in the meantime. The report arrives in one of two ways, and either can
+set `stage` to `reviewing` in `run.json`, set up the keep-alive below when the review runs at `max`, then end
+your turn and wait for its task notification. If `review-agent` fails, leave `review_agent` null, set `stage` to
+`reviewing` anyway, and tell the user the run can't be resumed until the notification arrives; then wait the same
+way. Don't poll for progress (the keep-alive checks nothing), and don't review the code yourself in the
+meantime. The report arrives in one of two ways, and either can
 happen: in the notification's `<result>`, or as a message from the agent marked `[Subagent hand-back]`, with
 the notification's `<result>` saying only that the report was delivered as a message. Either way, the
 notification's `<task-id>` is the agent's ID; if it isn't the recorded `review_agent`, record it instead and
 tell the user. If the review instead reports its findings inline, write that array unedited to
 `<work_dir>/code-review-findings.json`.
+
+**Keep-alive, at `max` only.** A `max` review can run for more than an hour. This session's prompt cache lasts an
+hour at most, and the review's agents have caches of their own and don't refresh it, so without a request in that
+time the next turn writes this whole conversation to the cache again. Run
+`.claude/skills/post-review-findings/post_review.py session-cache`. Only if it prints
+`{"one_hour_prompt_cache": true}`, create a recurring job with CronCreate, cron `7,37 * * * *`, with this prompt:
+
+> Keep-alive for the /code-review of PR #<pr>. If that review has ended, delete this job with CronDelete.
+> Otherwise reply "Still waiting for the review." and do nothing else.
+
+If it prints `false` or fails, create no job: with a five-minute cache, every wake-up would itself write the whole
+conversation again. Keep the schedule at twice an hour: Claude Code can start a recurring job late by up to half its
+period, so an hourly job's first run could come after the cache has expired. Delete the job with CronDelete as soon
+as the review ends, whether it finished, failed or was stopped, before starting Step 4.
 
 ## Step 4: Import, then collect what the reviewer left out
 
