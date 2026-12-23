@@ -6,6 +6,7 @@ python_ci_versions:
   - 3.13.9
 template_uses_python: true
 template_uses_pulumi: true
+template_has_pulumi_at_repo_root: true
 repo_org_name: theGreatestOrg
 repo_org_name_for_copyright: The Greatest Org
 template_uses_typescript: false
