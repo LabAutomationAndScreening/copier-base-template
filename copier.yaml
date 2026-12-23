@@ -55,6 +55,12 @@ template_uses_pulumi:
     help: Is this a template that will use Python Pulumi within it?
     default: no
 
+template_has_pulumi_at_repo_root:
+    type: bool
+    help: Is the Pulumi code at the root of the generated repositories (src/ and tests/) rather than in infrastructure/?
+    default: no
+    when: "{{ template_uses_pulumi }}"
+
 template_uses_typescript:
     type: bool
     help: Is this a template that will use Typescript within it?
@@ -136,6 +142,16 @@ _tasks:
         else
             echo ".config/ruff.toml not found; skipping Ruff target-version update."
         fi
+  # The Pulumi rule files name infrastructure/, where most templates keep their Pulumi code. Only the copies under template/
+  # are rewritten: in the generated template's own .claude/rules/, src/ and tests/ would match its copier scripts.
+  # Each grep fails the task if the line it follows was reworded and the sed no longer matches it.
+  - command: |
+        set -e
+        sed -i 's|"infrastructure/\*\*/\*\.py"|"{src,tests}/**/*.py"|' template/.claude/rules/pulumi.md
+        grep -qF -- '- "{src,tests}/**/*.py"' template/.claude/rules/pulumi.md
+        sed -i 's|"infrastructure/tests/\*\*/\*\.py"|"tests/**/*.py"|' template/.claude/rules/pulumi-testing.md
+        grep -qF -- '- "tests/**/*.py"' template/.claude/rules/pulumi-testing.md
+    when: "{{ template_has_pulumi_at_repo_root }}"
   - command: |
         python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/copier_provenance.py' \
             '{{ _copier_conf.src_path }}/template' \

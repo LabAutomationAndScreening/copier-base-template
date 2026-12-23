@@ -211,6 +211,38 @@ jobs:
                   raise SystemExit(f"pyrefly.toml in the instantiated template no longer lists {sorted(missing)} in {key}")
           EOF
 
+      - name: Confirm the Pulumi rule files are only in Pulumi templates and name the folders their code is in # copier.yaml rewrites their paths when the code is at the repo root
+        run: |
+          check() { # <template_uses_pulumi> <template_has_pulumi_at_repo_root> <paths in pulumi.md> <paths in pulumi-testing.md>; no paths means no file
+            rendered="$RUNNER_TEMP/pulumi-rules-$1-$2"
+            copier copy --quiet --trust --defaults --vcs-ref ${{ github.sha }} --data-file tests/copier_data/data1.yaml --data template_uses_pulumi="$1" --data template_has_pulumi_at_repo_root="$2" . "$rendered"
+            if [ ! -f "$rendered/template/.claude/rules/python.md" ]; then
+              echo "The instantiated template no longer keeps its rule files in template/.claude/rules, so this step checks nothing"
+              exit 1
+            fi
+            for expected in "pulumi.md=$3" "pulumi-testing.md=$4"; do
+              file="$rendered/template/.claude/rules/${expected%%=*}"
+              paths=""
+              if [ -f "$file" ]; then
+                paths="$(sed -n '2,/^---$/p' "$file")"
+              fi
+              wanted=""
+              if [ -n "${expected#*=}" ]; then
+                wanted="$(printf 'paths:\n  - "%s"\n---' "${expected#*=}")"
+              fi
+              if [ "$paths" != "$wanted" ]; then
+                echo "With template_uses_pulumi=$1 and template_has_pulumi_at_repo_root=$2, ${expected%%=*} has the frontmatter:"
+                echo "${paths:-(no file)}"
+                echo "instead of:"
+                echo "${wanted:-(no file)}"
+                exit 1
+              fi
+            done
+          }
+          check false false "" ""
+          check true false "infrastructure/**/*.py" "infrastructure/tests/**/*.py"
+          check true true "{src,tests}/**/*.py" "tests/**/*.py"
+
       - name: Delete files from initial repo
         run: |
           # Delete everything except the folder containing the instantiated template, including dotfiles so that none of them can mask one missing from the instantiated template
