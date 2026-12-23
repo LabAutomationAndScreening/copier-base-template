@@ -4,7 +4,7 @@ description: Reviews an open PR with the built-in /code-review, reporting every 
 when_to_use: /review-open-pr, "review this PR and post the findings", "review PR N with all findings", "run the full AI review on the open PR".
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/review-open-pr/find_beads.py *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage, CronCreate, CronDelete
+allowed-tools: Bash(gh pr view *), Bash(gh pr list *), Bash(git fetch *), Bash(git rev-parse *), Bash(git status *), Bash(git log *), Bash(git diff *), Bash(git show *), Bash(git grep *), Bash(git merge-base *), Bash(git ls-remote *), Bash(git remote get-url *), Bash(git worktree *), Bash(git branch *), Bash(bd list *), Bash(bd show *), Bash(bd dep *), Bash(.claude/skills/review-open-pr/find_beads.py *), Bash(.claude/skills/pr-comments/read.py *), Bash(.claude/skills/post-review-findings/post_review.py *), Read, Write, Edit, AskUserQuestion, Skill, SendMessage, CronCreate, CronDelete, CronList
 argument-hint: "[low|medium|high|xhigh|max] [<pr number>] [--checkout <path>]"
 ---
 
@@ -88,6 +88,10 @@ row that applies, instead of starting over. Tell the user which stage you found 
 | `stage` is `imported` | The reviewer can't be resumed from a new session, so its set-aside candidates and refuted checks are lost. Ask the user whether to continue without them (Step 4.3, then Step 5) or to start again. |
 | `stage` is `reviewing` | The review ended with its session. If `import --agent <review_agent>` finds a report, it is complete: import it (Step 4.1), then treat it like `imported`. If not, start again. |
 | anything earlier, or no `run.json` | Start again. |
+
+Whichever row applies, first run CronList and delete any keep-alive job for this PR's review (Step 3) with
+CronDelete: `claude --resume` and `--continue` restore the session's recurring jobs, but the review the job waited
+for ended with the earlier session.
 
 Before carrying on, redo Step 1's checks against the PR as it is now: still `OPEN`; `headRefOid` still the
 recorded reviewed commit (if not, tell the user the findings are for the old head and ask whether to continue
