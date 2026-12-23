@@ -1056,6 +1056,16 @@ def running_review_agent(session_id: str) -> str:
     return running[0]
 
 
+def _session_transcript(session_id: str) -> Path:
+    projects_dir = _claude_projects_dir()
+    matches = sorted(projects_dir.glob(f"*/{session_id}.jsonl"))
+    if not matches:
+        raise InputError(f"no transcript named {session_id}.jsonl under {projects_dir}")
+    if len(matches) > 1:
+        raise InputError(f"several transcripts for session {session_id}: {', '.join(str(path) for path in matches)}")
+    return matches[0]
+
+
 def has_one_hour_prompt_cache(session_id: str) -> bool:
     """Return whether this Claude Code session's latest prompt cache write lasts an hour rather than five minutes.
 
@@ -1063,13 +1073,7 @@ def has_one_hour_prompt_cache(session_id: str) -> bool:
     lifetime. Only the latest write counts, because Claude Code can change the lifetime mid-session: a subscription
     drops from an hour to five minutes when it goes past its plan's limit and draws on usage credits.
     """
-    projects_dir = _claude_projects_dir()
-    matches = sorted(projects_dir.glob(f"*/{session_id}.jsonl"))
-    if not matches:
-        raise InputError(f"no transcript named {session_id}.jsonl under {projects_dir}")
-    if len(matches) > 1:
-        raise InputError(f"several transcripts for session {session_id}: {', '.join(str(path) for path in matches)}")
-    for transcript_line in reversed(matches[0].read_text("utf-8").splitlines()):
+    for transcript_line in reversed(_session_transcript(session_id).read_text("utf-8").splitlines()):
         if not transcript_line.strip():
             continue
         entry = json.loads(transcript_line)
