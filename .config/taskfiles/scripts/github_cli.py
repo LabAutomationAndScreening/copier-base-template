@@ -1,5 +1,3 @@
-"""Run the GitHub CLI for the taskfiles' scripts, which import this by name from the folder they run from."""
-
 import os
 import subprocess
 
