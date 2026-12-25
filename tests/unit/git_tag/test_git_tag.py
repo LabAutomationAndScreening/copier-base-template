@@ -86,6 +86,7 @@ class TestWhenConfirmingTheTagIsNotPresent(_ReleaseSetup):
         [
             pytest.param("refs/tags/prefix/{tag}", id="tag-whose-last-path-segment-is-the-tag"),
             pytest.param("refs/heads/{tag}", id="branch-named-like-the-tag"),
+            pytest.param("refs/heads/refs/tags/{tag}", id="branch-named-like-the-tags-full-ref"),
         ],
     )
     def test_Given_the_remote_only_has_a_ref_with_a_similar_name__Then_it_succeeds(self, similar_ref: str):

@@ -13,8 +13,9 @@ def run_git(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def confirm_tag_not_present(*, tag: str, remote: str) -> None:
-    # ls-remote would match a bare name against the end of every ref, so a branch or a tag like x/v1.2.3 would count too
-    listing = run_git("ls-remote", remote, f"refs/tags/{tag}")
+    # ls-remote matches a name against the end of each ref: the full name keeps out a tag like x/v1.2.3, and --tags keeps
+    # out a branch that is itself named refs/tags/v1.2.3
+    listing = run_git("ls-remote", "--tags", remote, f"refs/tags/{tag}")
     if listing.returncode != 0:
         sys.exit(f"Could not find out whether remote {remote!r} has tag {tag!r}: git's error is above.")
     if listing.stdout != "":
