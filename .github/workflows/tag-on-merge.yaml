@@ -1,14 +1,11 @@
 name: Tag on Merge to Main
 on:
-  pull_request:
-    types:
-      - closed
+  push: # not `pull_request: closed`, whose token is read-only when the PR came from a fork, so it can't create the tag
     branches:
       - main
 
 jobs:
   create-tag:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -16,7 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: '0'
           persist-credentials: false
       - name: Bump version and push tag
