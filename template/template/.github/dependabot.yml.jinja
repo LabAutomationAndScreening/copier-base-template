@@ -23,8 +23,16 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-patch" # we don't want to be bothered with patch updates for anything except security updates
-      - dependency-name: "boto3" # boto3 gets patch updates way too frequently and they're usually not important
+      # The template pins the packages in the next two entries exactly, so only a template update moves them, apart from security updates
+      - dependency-name: "boto3*" # boto3 and boto3-stubs must stay on the same version
         update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "pyrefly" # a new release can report new type errors
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
           - "version-update:semver-patch"
       - dependency-name: "sphinx*" # read-the-docs uses specific versions of sphinx, so we generally want to stay tightly pinned unless there's a major version change
         update-types:
