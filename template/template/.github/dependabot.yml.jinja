@@ -23,8 +23,7 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-patch" # we don't want to be bothered with patch updates for anything except security updates
-      # The template pins the packages in the next two entries exactly, so only a template update moves them, apart from security updates
-      - dependency-name: "boto3*" # boto3 and boto3-stubs must stay on the same version
+      - dependency-name: "boto3*" # boto3 and boto3-stubs must stay on the same version, which Dependabot doesn't ensure. The template moves both where it pins them; elsewhere, raise them together by hand
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
