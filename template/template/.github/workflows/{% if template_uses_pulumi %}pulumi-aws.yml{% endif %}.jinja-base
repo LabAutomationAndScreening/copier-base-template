@@ -49,15 +49,18 @@ on:
         required: false
         default: false
         type: boolean
-      PULUMI_DESTROY:
+      PULUMI_DESTROY_BEFORE:
+        description: 'Destroy the stack before anything else runs on it, to clear what an earlier run left behind. Passes when the stack does not exist yet'
         required: false
         default: false
         type: boolean
-      SKIP_INITIAL_PULUMI_DESTROY:
+      PULUMI_DESTROY_AFTER:
+        description: 'Destroy the stack at the end of the job. Does not run when an earlier step failed'
         required: false
         default: false
         type: boolean
-      SKIP_FINAL_PULUMI_DESTROY:
+      SKIP_PULUMI_CHECKPOINTS:
+        description: 'Save the Pulumi state once, when each operation ends, instead of before and after every resource. Much faster for a stack with many resources, but if the runner dies partway, whatever it created is missing from the state and has to be deleted by hand. Only allowed with PULUMI_DESTROY_BEFORE or PULUMI_DESTROY_AFTER'
         required: false
         default: false
         type: boolean
@@ -112,7 +115,15 @@ jobs:
     timeout-minutes: {% endraw %}{{ gha_xxlong_timeout_minutes }}{% raw %}
     env:
       IAC_GITHUB_API_TOKENS: ${{ secrets.iac-github-api-tokens }} # only used in non-enterprise situations when not using full fledged Secrets Manager
+      PULUMI_SKIP_CHECKPOINTS: ${{ inputs.SKIP_PULUMI_CHECKPOINTS }}
     steps:
+      - name: Allow skipping checkpoints only on a stack that gets destroyed
+        # losing the state of a long-lived stack would leave its resources unmanaged
+        if: ${{ inputs.SKIP_PULUMI_CHECKPOINTS && !inputs.PULUMI_DESTROY_BEFORE && !inputs.PULUMI_DESTROY_AFTER }}
+        run: |
+          echo "::error::SKIP_PULUMI_CHECKPOINTS is set, so PULUMI_DESTROY_BEFORE or PULUMI_DESTROY_AFTER must be set too"
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@{% endraw %}{{ gha_checkout }}{% raw %}
         with:
@@ -139,7 +150,7 @@ jobs:
 
       - name: Pulumi Initial Destroy to cleanup any leftovers
         uses: ./.github/actions/pulumi_ephemeral_deploy
-        if: ${{ inputs.PULUMI_DESTROY && !inputs.SKIP_INITIAL_PULUMI_DESTROY }}
+        if: ${{ inputs.PULUMI_DESTROY_BEFORE }}
         with:
           project-dir: ${{ inputs.PROJECT_DIR }}
           deploy-script-module-name: ${{ inputs.DEPLOY_SCRIPT_MODULE_NAME }}
@@ -192,7 +203,7 @@ jobs:
 
       - name: Pulumi Final Destroy
         uses: ./.github/actions/pulumi_ephemeral_deploy
-        if: ${{ inputs.PULUMI_DESTROY && !inputs.SKIP_FINAL_PULUMI_DESTROY }}
+        if: ${{ inputs.PULUMI_DESTROY_AFTER }}
         with:
           project-dir: ${{ inputs.PROJECT_DIR }}
           deploy-script-module-name: ${{ inputs.DEPLOY_SCRIPT_MODULE_NAME }}
