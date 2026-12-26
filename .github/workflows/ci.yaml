@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sleep 60
+          sleep 5
           exit "$(cat gate-test/exit-code)"
 
   workflow-summary:
