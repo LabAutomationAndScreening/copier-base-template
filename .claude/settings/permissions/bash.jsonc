@@ -59,6 +59,9 @@
       "Bash(gh release view *)",
       "Bash(gh repo view *)",
       "Bash(gh repo clone *)",
+      "Bash(gh ruleset check *)",
+      "Bash(gh ruleset list *)",
+      "Bash(gh ruleset view *)",
       // Misc
       "Bash(amp *)",
       "Bash(atuin *)",
@@ -95,7 +98,6 @@
       // let's hold off before we let it use the github CLI in any free running allow mode...I don't want it somehow approving PRs with the user's credentials
       "Bash(*gh repo fork*)",
       "Bash(*gh secret*)",
-      "Bash(*gh ruleset*)",
       "Bash(aws *)", // let's hold off before we let it use AWS CLI in any free running allow mode. We need to be very sure we don't have any access to staging or production credentials in our dev environment (...which we shouldn't...but we need to double check that or consider any other safeguards first)
       // start to give a little more free rein for non-permanent PR activity
       "Bash(*gh pr close*)",
