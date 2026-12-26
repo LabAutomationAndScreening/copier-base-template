@@ -1,0 +1,20 @@
+name: Delete Stale Mutex Branches
+on:
+  schedule:
+    - cron: '17 23 * * 0' # Sunday at 23:17 UTC. GitHub turns this off in a public repository after 60 days without activity, and someone has to turn it back on
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  delete-stale-mutex-branches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write # needed to delete branches
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1 # leaves its credentials in place, since the script fetches and pushes with them
+
+      - name: Delete stale mutex branches
+        run: python3 .github/workflows/delete_stale_mutex_branches.py
