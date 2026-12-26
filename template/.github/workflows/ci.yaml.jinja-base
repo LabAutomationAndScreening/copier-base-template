@@ -229,9 +229,14 @@ jobs:
 
   workflow-summary:
     # The branch ruleset requires a check called `required-check`. It is this job's own result, not a posted status,
-    # because a PR from a fork has a read-only token. Only a run whose result decides the merge may use the name: a push
-    # run can pass by skipping its jobs as duplicates before the pull_request run has finished.
-    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.confirm-on-tagged-copier-template.outputs.tagged != 'false')) && 'required-check' || 'workflow-summary' }}
+    # because a PR from a fork has a read-only token. The name below is:
+    # - on merge_group: `required-check`
+    # - on pull_request: `required-check`, unless no job failed and a copier _commit is untagged. The PR is then only on
+    #   hold, and the pending status posted below uses that name instead.
+    # - on anything else: `workflow-summary`. A push run can pass by skipping its jobs as duplicates before the
+    #   pull_request run has finished, so it must not report the required check.
+    # Expressions have no if/else: `condition && 'a' || 'b'` is 'a' when the condition is true, and 'b' otherwise.
+    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && (needs.confirm-on-tagged-copier-template.outputs.tagged != 'false' || contains(needs.*.result, 'failure')))) && 'required-check' || 'workflow-summary' }}
     runs-on: {% endraw %}{{ gha_linux_runner }}{% raw %}
     timeout-minutes: {% endraw %}{{ gha_short_timeout_minutes }}{% raw %}
     needs:
