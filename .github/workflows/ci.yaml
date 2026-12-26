@@ -34,7 +34,7 @@ jobs:
           exit "$(cat gate-test/exit-code)"
 
   workflow-summary:
-    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.confirm.outputs.tagged != 'false')) && 'required-check' || 'workflow-summary' }}
+    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && (needs.confirm.outputs.tagged != 'false' || contains(needs.*.result, 'failure')))) && 'required-check' || 'workflow-summary' }}
     needs:
       - confirm
       - work
