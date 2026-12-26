@@ -49,6 +49,16 @@ on:
         required: false
         default: false
         type: boolean
+      POST_DEPLOY_E2E_TEST_DIR:
+        description: 'Relative path to a directory whose package.json has a test-e2e script. When set, after Pulumi Up and still holding the stack mutex, runs `pnpm test-e2e` there against the deployed stack. The suite gets the stack outputs file path in E2E_STACK_OUTPUTS_FILE and, when DOWNLOAD_ARTIFACT_PATH is set, the downloaded artifact path in EXPECTED_STATIC_ASSETS_DIR. Its only AWS credentials are for the role in the -e2e-testing-role-arn stack output, or none when the stack has no such output'
+        required: false
+        default: ''
+        type: string
+      POST_DEPLOY_E2E_NODE_VERSION:
+        description: 'Node version to install for the POST_DEPLOY_E2E_TEST_DIR run; required when that is set'
+        required: false
+        default: ''
+        type: string
       PULUMI_DESTROY_BEFORE:
         description: 'Destroy the stack before anything else runs on it, to clear what an earlier run left behind. Passes when the stack does not exist yet'
         required: false
@@ -85,7 +95,7 @@ on:
         default: ''
         type: string
       DOWNLOAD_ARTIFACT_PATH:
-        description: 'Path to extract the downloaded artifact to. Use an absolute path outside the checkout, such as /tmp/<name>: an empty path extracts into the workspace, and the clean git tree check at the end of the job then fails on any file .gitignore does not cover.'
+        description: 'Path to extract the downloaded artifact to: absolute, such as /tmp/<name>, or relative to the workspace, such as tmp/<name>. An empty path extracts into the workspace root. The clean git tree check at the end of the job fails on any file extracted into the checkout that .gitignore does not cover.'
         required: false
         default: ''
         type: string
@@ -94,6 +104,15 @@ on:
         required: false
         default: false
         type: boolean
+      EXPORT_STACK_OUTPUTS:
+        description: 'After Pulumi Up, expose the stack outputs as the stack-outputs workflow output (a JSON object, secrets masked as "[secret]")'
+        required: false
+        default: false
+        type: boolean
+    outputs:
+      stack-outputs:
+        description: 'The stack outputs as a JSON object, when EXPORT_STACK_OUTPUTS is true and Pulumi Up ran'
+        value: ${{ jobs.pulumi.outputs.stack-outputs }}
     secrets:
       iac-github-api-tokens:
         description: 'API tokens to use for Github IaC deployment when not using AWS Secrets Manager'
@@ -113,6 +132,8 @@ jobs:
   pulumi:
     runs-on: {% endraw %}{{ gha_linux_runner }}{% raw %}
     timeout-minutes: {% endraw %}{{ gha_xxlong_timeout_minutes }}{% raw %}
+    outputs:
+      stack-outputs: ${{ steps.pulumi-up.outputs.stack-outputs }}
     env:
       IAC_GITHUB_API_TOKENS: ${{ secrets.iac-github-api-tokens }} # only used in non-enterprise situations when not using full fledged Secrets Manager
       PULUMI_SKIP_CHECKPOINTS: ${{ inputs.SKIP_PULUMI_CHECKPOINTS }}
@@ -124,15 +145,33 @@ jobs:
           echo "::error::SKIP_PULUMI_CHECKPOINTS is set, so PULUMI_DESTROY_BEFORE or PULUMI_DESTROY_AFTER must be set too"
           exit 1
 
+      - name: Require a Node version for the post-deploy E2E tests
+        # without one, install_deps skips Node and the E2E step would fail only after the deploy
+        if: ${{ inputs.POST_DEPLOY_E2E_TEST_DIR != '' && inputs.POST_DEPLOY_E2E_NODE_VERSION == '' }}
+        run: |
+          echo "::error::POST_DEPLOY_E2E_TEST_DIR is set, so POST_DEPLOY_E2E_NODE_VERSION must be set too"
+          exit 1
+
+      - name: Require the artifact name and path together
+        # with only a path, nothing is downloaded but the E2E suite compares against that path; with only a name, the artifact lands in the workspace root and nothing is compared
+        if: ${{ (inputs.DOWNLOAD_ARTIFACT_NAME == '') != (inputs.DOWNLOAD_ARTIFACT_PATH == '') }}
+        run: |
+          echo "::error::DOWNLOAD_ARTIFACT_NAME and DOWNLOAD_ARTIFACT_PATH must be set together or both left empty"
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@{% endraw %}{{ gha_checkout }}{% raw %}
         with:
           ref: ${{ inputs.CHECKOUT_REF }}
+          persist-credentials: false
 
       - name: Install latest versions of python packages
         uses: ./.github/actions/install_deps
+        env:
+          INSTALL_PLAYWRIGHT_BROWSERS: ${{ inputs.PULUMI_UP && inputs.POST_DEPLOY_E2E_TEST_DIR != '' && '1' || '0' }}
         with:
           python-version: ${{ inputs.PYTHON_VERSION }}
+          node-version: ${{ inputs.PULUMI_UP && inputs.POST_DEPLOY_E2E_TEST_DIR != '' && inputs.POST_DEPLOY_E2E_NODE_VERSION || 'notUsing' }}
           skip-installing-pulumi-cli: true # at the moment, we're more specifically installing the Pulumi CLI just in the target directory inside the pulumi_ephemeral_deploy action
 
       - name: Download Artifact
@@ -146,7 +185,7 @@ jobs:
         uses: ben-z/gh-action-mutex@{% endraw %}{{ gha_mutex }}{% raw %}
         with:
           branch: mutex-pulumi-${{ inputs.PULUMI_STACK_NAME }}-${{ inputs.ADDITIONAL_MUTEX_SUFFIX }}
-        timeout-minutes: {% endraw %}{{ gha_long_timeout_minutes }}{% raw %}  # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it
+        timeout-minutes: {% endraw %}{{ gha_xlong_timeout_minutes }}{% raw %}  # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it. A deploy with POST_DEPLOY_E2E_TEST_DIR holds the lock through its CloudFront invalidation and E2E run too
 
       - name: Pulumi Initial Destroy to cleanup any leftovers
         uses: ./.github/actions/pulumi_ephemeral_deploy
@@ -189,6 +228,7 @@ jobs:
           cli-action: "--refresh"
 
       - name: Pulumi Up
+        id: pulumi-up
         uses: ./.github/actions/pulumi_ephemeral_deploy
         if: ${{ inputs.PULUMI_UP }}
         with:
@@ -200,6 +240,64 @@ jobs:
           aws-region: ${{ inputs.AWS_REGION }}
           aws-account-id: ${{ inputs.AWS_ACCOUNT_ID }}
           cli-action: "--up"
+          export-stack-outputs: ${{ inputs.EXPORT_STACK_OUTPUTS || inputs.POST_DEPLOY_E2E_TEST_DIR != '' }}
+
+      - name: Run E2E Tests
+        id: e2e-test
+        if: ${{ inputs.PULUMI_UP && inputs.POST_DEPLOY_E2E_TEST_DIR != '' }}
+        env:
+          STACK_OUTPUTS: ${{ steps.pulumi-up.outputs.stack-outputs }}
+          E2E_STACK_OUTPUTS_FILE: ${{ runner.temp }}/stack-outputs.json
+          DOWNLOAD_ARTIFACT_PATH: ${{ inputs.DOWNLOAD_ARTIFACT_PATH }}
+        run: |
+          printf '%s' "$STACK_OUTPUTS" > "$E2E_STACK_OUTPUTS_FILE"
+          # the suite skips its byte-for-byte artifact comparison when this is unset, so set it only when an artifact was downloaded
+          if [ -n "$DOWNLOAD_ARTIFACT_PATH" ]; then
+            # the path can be absolute or relative to the workspace, and the suite runs from its own directory, so always give it an absolute one
+            EXPECTED_STATIC_ASSETS_DIR=$(realpath -e "$DOWNLOAD_ARTIFACT_PATH")
+            export EXPECTED_STATIC_ASSETS_DIR
+          fi
+
+          role_arn=$(jq -r '."-e2e-testing-role-arn" // empty' "$E2E_STACK_OUTPUTS_FILE")
+          credentials=''
+          if [ -z "$role_arn" ]; then
+            echo "The stack has no -e2e-testing-role-arn output, so the tests get no AWS credentials"
+          else
+            # AWS can take a few seconds to accept a role that this deploy has just created
+            for _ in {1..12}; do
+              credentials=$(aws sts assume-role --role-arn "$role_arn" --role-session-name e2e-tests --query Credentials --output json) && break
+              sleep 5
+            done
+            if [ -z "$credentials" ]; then
+              echo "::error::Could not assume $role_arn, the stack's E2E testing role"
+              exit 1
+            fi
+          fi
+
+          # every npm package the tests load can read their environment, so keep the deploy role, the means to request it again, and the GitHub tokens out of it
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN IAC_GITHUB_API_TOKENS
+          if [ -n "$credentials" ]; then
+            AWS_ACCESS_KEY_ID=$(jq -r .AccessKeyId <<< "$credentials")
+            AWS_SECRET_ACCESS_KEY=$(jq -r .SecretAccessKey <<< "$credentials")
+            AWS_SESSION_TOKEN=$(jq -r .SessionToken <<< "$credentials")
+            echo "::add-mask::$AWS_SECRET_ACCESS_KEY"
+            echo "::add-mask::$AWS_SESSION_TOKEN"
+            export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          fi
+
+          # exec, because the tests could still read this shell's original environment, unset or not, for as long as it runs
+          exec pnpm --dir=${{ inputs.POST_DEPLOY_E2E_TEST_DIR }} test-e2e
+
+      - name: Upload Playwright report on E2E failure
+        if: ${{ failure() && steps.e2e-test.outcome == 'failure' }}
+        uses: actions/upload-artifact@{% endraw %}{{ gha_upload_artifact }}{% raw %}
+        with:
+          name: playwright-report-${{ inputs.PULUMI_STACK_NAME }}
+          path: |
+            ${{ inputs.POST_DEPLOY_E2E_TEST_DIR }}/playwright-report
+            ${{ inputs.POST_DEPLOY_E2E_TEST_DIR }}/test-results
+          if-no-files-found: error
+          retention-days: 5
 
       - name: Pulumi Final Destroy
         uses: ./.github/actions/pulumi_ephemeral_deploy
