@@ -1,344 +1,56 @@
 name: CI
-
+# Throwaway test of a gate job whose name depends on the event. Never merge this.
 on:
   push:
-    branches-ignore:
-      - 'gh-readonly-queue/**' # don't run (again) when on these special branches created during merge groups; the `on: merge_group` already triggers it.
-  merge_group:
+  pull_request:
 
-env:
-  PYTHONUNBUFFERED: True
-  PRE_COMMIT_HOME: ${{ github.workspace }}/.precommit_cache
+permissions:
+  contents: read
 
 jobs:
-  pre-commit:
-    permissions:
-      contents: write # needed for mutex
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - "ubuntu-24.04"
-        python-version:
-            - 3.12.7
-    name: Pre-commit for Py${{ matrix.python-version }} on ${{ matrix.os }}
-    timeout-minutes: 8
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install Tooling
-        run: python .devcontainer/install-ci-tooling.py --install-pre-commit-tooling
-
-      - name: Install Dependencies
-        run: |
-          uv sync --frozen
-          uv pip list
-
-      - name: Compute Pre-commit cache key # must run after checkout, since hashFiles needs the file on disk
-        run: |
-          echo "CACHE_RESTORE_KEY=${{ matrix.os }}-${{ matrix.python-version }}-build-cache-pre-commit-hooks-" >> "$GITHUB_ENV"
-          echo "CACHE_KEY=${{ matrix.os }}-${{ matrix.python-version }}-build-cache-pre-commit-hooks-${{ hashFiles('.pre-commit-config.yaml') }}" >> "$GITHUB_ENV"
-
-      - name: Restore Pre-commit hooks cache # no mutex needed; concurrent cache reads are safe, only writes cause trouble
-        id: cache-probe
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_RESTORE_KEY }}
-
-      - name: Set up mutex # Github concurrency management is horrible, things get arbitrarily cancelled if queued up. So using mutex until github fixes itself. When multiple jobs are modifying cache at once, weird things can happen.  possible issue is https://github.com/actions/toolkit/issues/658
-        if: ${{ runner.os != 'Windows' && steps.cache-probe.outputs.cache-hit != 'true' }} # we're just gonna have to YOLO on Windows, because this action doesn't support it yet https://github.com/ben-z/gh-action-mutex/issues/14. Only serialize when this job will have to write a new cache entry.
-        uses: ben-z/gh-action-mutex@1ebad517141198e08d47cf72f3c0975316620a65 # v1.0.0-alpha.10
-        with:
-          branch: mutex-venv-${{ matrix.os }}-${{ matrix.python-version }}
-        timeout-minutes: 30 # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it
-
-      - name: Re-restore Pre-commit hooks cache # another job may have created the exact-key cache while we waited on the mutex
-        id: cache-recheck
-        if: ${{ steps.cache-probe.outputs.cache-hit != 'true' }}
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_RESTORE_KEY }}
-
-      - name: Run pre-commit
-        run: pre-commit run -a --show-diff-on-failure
-
-      - name: Save Pre-commit hooks cache
-        if: ${{ steps.cache-probe.outputs.cache-hit != 'true' && steps.cache-recheck.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-
-      - name: Confirm the git tree is still clean
-        # Setup and hooks must not leave a changed or untracked file behind, such as a stale lock file or drifted codegen.
-        run: |
-          status="$(git status --porcelain)"
-          if [ -n "$status" ]; then
-            echo "$status"
-            exit 1
-          fi
-
-  unit-test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - "ubuntu-24.04"
-        python-version:
-            - 3.12.7
-    name: Unit Test for Py${{ matrix.python-version }} on ${{ matrix.os }}
-    needs:
-      - pre-commit
-    timeout-minutes: 8
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Setup Node
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24.22.1
-
-      - name: Install Tooling
-        run: python .devcontainer/install-ci-tooling.py
-
-      - name: Install Dependencies
-        run: |
-          uv sync --frozen
-          uv pip list
-
-      - name: Run Unit Tests
-        run: uv run pytest tests/unit --durations=5
-
-  lint-matrix:
-    needs: [ pre-commit ]
-    strategy:
-      matrix:
-        os:
-          - "ubuntu-24.04"
-        python-version:
-            - 3.12.7
-            - 3.13.9
-        copier: [
-          '--data-file tests/copier_data/data1.yaml',
-          '--data-file tests/copier_data/data2.yaml',
-          ]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
-    permissions:
-      contents: write # needed for mutex
-
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Setup Node
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24.22.1
-
-      - name: Install Tooling
-        run: python .devcontainer/install-ci-tooling.py --install-copier --install-pre-commit-tooling
-
-      - name: Instantiate copier template
-        run: |
-          copier copy --trust --vcs-ref ${{ github.sha }} ${{ matrix.copier }} --data python_version=${{ matrix.python-version }} . ./new-template
-
-      - name: Confirm instantiated template has copier answers file
-        run: |
-          if [ ! -f "./new-template/.config/.copier-answers.yml" ]; then
-            echo "Copier answers file not found in instantiated template location"
-            exit 1
-          fi
-
-      - name: Confirm instantiated template has .prekignore # without it, prek treats the nested template directory as a separate project
-        run: |
-          if [ ! -f "./new-template/.prekignore" ]; then
-            echo ".prekignore not found in instantiated template location"
-            exit 1
-          fi
-
-      - name: Confirm instantiated template measures src but not the taskfile scripts # copier.yaml's remove_matching_lines.py task strips only the scripts line
-        run: |
-          if grep -q -- '--cov=\.config/taskfiles/scripts' ./new-template/pytest.ini; then
-            echo "pytest.ini in the instantiated template still measures .config/taskfiles/scripts"
-            exit 1
-          fi
-          if ! grep -q -- '--cov=src' ./new-template/pytest.ini; then
-            echo "pytest.ini in the instantiated template no longer measures src"
-            exit 1
-          fi
-
-      - name: Confirm instantiated template type-checks src and tests but not the taskfile scripts # copier.yaml's remove_matching_lines.py task strips only the scripts lines
-        run: |
-          python - <<'EOF'
-          import tomllib
-          from pathlib import Path
-
-          config = tomllib.loads(Path("new-template/.config/pyrefly.toml").read_text(encoding="utf-8"))
-          scripts = "../.config/taskfiles/scripts"
-          for key, kept in (("project-includes", {"../src", "../tests"}), ("search-path", {".."})):
-              if scripts in config[key]:
-                  raise SystemExit(f"pyrefly.toml in the instantiated template still lists {scripts} in {key}")
-              if missing := kept - set(config[key]):
-                  raise SystemExit(f"pyrefly.toml in the instantiated template no longer lists {sorted(missing)} in {key}")
-          EOF
-
-      - name: Confirm the Pulumi rule files are only in Pulumi templates and name the folders their code is in # copier.yaml rewrites their paths when the code is at the repo root
-        run: |
-          check() { # <template_uses_pulumi> <template_has_pulumi_at_repo_root> <paths in pulumi.md> <paths in pulumi-testing.md>; no paths means no file
-            rendered="$RUNNER_TEMP/pulumi-rules-$1-$2"
-            copier copy --quiet --trust --defaults --vcs-ref ${{ github.sha }} --data-file tests/copier_data/data1.yaml --data template_uses_pulumi="$1" --data template_has_pulumi_at_repo_root="$2" . "$rendered"
-            if [ ! -f "$rendered/template/.claude/rules/python.md" ]; then
-              echo "The instantiated template no longer keeps its rule files in template/.claude/rules, so this step checks nothing"
-              exit 1
-            fi
-            for expected in "pulumi.md=$3" "pulumi-testing.md=$4"; do
-              file="$rendered/template/.claude/rules/${expected%%=*}"
-              paths=""
-              if [ -f "$file" ]; then
-                paths="$(sed -n '2,/^---$/p' "$file")"
-              fi
-              wanted=""
-              if [ -n "${expected#*=}" ]; then
-                wanted="$(printf 'paths:\n  - "%s"\n---' "${expected#*=}")"
-              fi
-              if [ "$paths" != "$wanted" ]; then
-                echo "With template_uses_pulumi=$1 and template_has_pulumi_at_repo_root=$2, ${expected%%=*} has the frontmatter:"
-                echo "${paths:-(no file)}"
-                echo "instead of:"
-                echo "${wanted:-(no file)}"
-                exit 1
-              fi
-            done
-          }
-          check false false "" ""
-          check false true "" ""
-          check true false "infrastructure/**/*.py" "infrastructure/tests/**/*.py"
-          check true true "{src,tests}/**/*.py" "tests/**/*.py"
-
-      - name: Delete files from initial repo
-        run: |
-          # Delete everything except the folder containing the instantiated template, including dotfiles so that none of them can mask one missing from the instantiated template
-          # https://stackoverflow.com/questions/34057047/delete-all-directories-except-one
-          shopt -s extglob dotglob
-          rm -rf !(new-template|.git)
-          ls -la
-      - name: Move the instantiated template into the repo root
-        run: |
-          # Move all the files from the instantiated template out of the subfolder
-          shopt -s dotglob # https://unix.stackexchange.com/questions/6393/how-do-you-move-all-files-including-hidden-from-one-directory-to-another
-          mv new-template/* .
-          ls -la
-          # delete the subfolder
-          rm -frd new-template
-          ls -la
-
-
-      - name: install new dependencies
-        run: |
-          uv sync
-          uv pip list
-          # Add everything to git so that pre-commit recognizes the files and runs on them
-          git add .
-          git status
-
-      - name: Compute Pre-commit cache key # must run after the instantiated template is in place, since hashFiles reads its .pre-commit-config.yaml
-        run: |
-          echo "CACHE_RESTORE_KEY=${{ matrix.os }}-${{ matrix.python-version }}-build-cache-pre-commit-hooks-" >> "$GITHUB_ENV"
-          echo "CACHE_KEY=${{ matrix.os }}-${{ matrix.python-version }}-build-cache-pre-commit-hooks-${{ hashFiles('.pre-commit-config.yaml') }}" >> "$GITHUB_ENV"
-
-      - name: Restore Pre-commit hooks cache # no mutex needed; concurrent cache reads are safe, only writes cause trouble
-        id: cache-probe
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_RESTORE_KEY }}
-
-      - name: Set up mutex # Github concurrency management is horrible, things get arbitrarily cancelled if queued up. So using mutex until github fixes itself. When multiple jobs are modifying cache at once, weird things can happen.  possible issue is https://github.com/actions/toolkit/issues/658
-        if: ${{ runner.os != 'Windows' && steps.cache-probe.outputs.cache-hit != 'true' }} # we're just gonna have to YOLO on Windows, because this action doesn't support it yet https://github.com/ben-z/gh-action-mutex/issues/14. Only serialize when this job will have to write a new cache entry.
-        uses: ben-z/gh-action-mutex@1ebad517141198e08d47cf72f3c0975316620a65 # v1.0.0-alpha.10
-        with:
-          branch: mutex-venv-${{ matrix.os }}-${{ matrix.python-version }}
-        timeout-minutes: 30 # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it
-
-      - name: Re-restore Pre-commit hooks cache # another job may have created the exact-key cache while we waited on the mutex
-        id: cache-recheck
-        if: ${{ steps.cache-probe.outputs.cache-hit != 'true' }}
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-          restore-keys: ${{ env.CACHE_RESTORE_KEY }}
-
-      - name: Run pre-commit
-        run: |
-          # skip devcontainer context hash because the template instantiation may make it different every time
-          SKIP=compute-devcontainer-context-hash pre-commit run -a --show-diff-on-failure
-
-      - name: Save Pre-commit hooks cache
-        if: ${{ steps.cache-probe.outputs.cache-hit != 'true' && steps.cache-recheck.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: ${{ env.PRE_COMMIT_HOME }}
-          key: ${{ env.CACHE_KEY }}
-
-      - name: Upload pre-commit log if failure
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: pre-commit-log--${{ matrix.python-version }}--${{ strategy.job-index }}
-          path: "${{ github.workspace }}/.precommit_cache/pre-commit.log"
-
-  required-check:
+  confirm:
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    needs:
-      - pre-commit
-      - lint-matrix
-      - unit-test
-    if: always()
-    permissions: {}
+    outputs:
+      tagged: ${{ steps.check.outputs.tagged }}
     steps:
-      - name: fail if prior job failure
-        # Iterating the needs context keeps this gate from drifting out of sync with the job list above
-        env:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        run: echo "tagged=$(cat gate-test/tagged)" >> "$GITHUB_OUTPUT"
+
+  work:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sleep 60
+          exit "$(cat gate-test/exit-code)"
+
+  workflow-summary:
+    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.confirm.outputs.tagged != 'false')) && 'required-check' || 'workflow-summary' }}
+    needs:
+      - confirm
+      - work
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      statuses: write
+    steps:
+      - env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          # these are the possibilities: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context
           not_ok=$(jq -r 'to_entries[] | select(.value.result | test("^(skipped|success)$") | not) | .key' <<<"$NEEDS")
-
-          if [[ -n "$not_ok" ]]; then
-            echo "❌ One or more jobs did not finish with skipped or success:"
-            echo "$not_ok"
-            exit 1
-          fi
-          echo "✅ All jobs finished with skipped or success"
+          [ -z "$not_ok" ] || { echo "$not_ok"; exit 1; }
+      - if: ${{ github.event_name == 'pull_request' && needs.confirm.outputs.tagged == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh api -X POST "/repos/${{ github.repository }}/statuses/${COMMIT_SHA}" -f state=pending -f context=required-check -f description="untagged test"
