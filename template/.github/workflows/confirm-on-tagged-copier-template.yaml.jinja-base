@@ -34,7 +34,10 @@ jobs:
       - name: Check _commit is a clean release tag
         id: check
         # On a pull_request an untagged _commit only warns: the caller holds its required-check as pending, which blocks
-        # the merge without failing the run. In a merge group it fails outright so the queue ejects the PR fast.
+        # the merge without failing the run. In a merge group it fails outright so the queue ejects the PR fast, and on a
+        # PR from a fork because the read-only token can't post the pending status.
+        env:
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           PATTERN="$ANSWERS_FILE_PATTERN"
           mapfile -t ANSWERS_FILES < <(find . -type f -printf '%P\n' | grep -E "$PATTERN")
@@ -43,7 +46,7 @@ jobs:
             exit 1
           fi
           LEVEL=warning
-          if [ "$GITHUB_EVENT_NAME" == "merge_group" ]; then
+          if [ "$GITHUB_EVENT_NAME" == "merge_group" ] || [ "$FROM_FORK" == "true" ]; then
             LEVEL=error
           fi
           UNTAGGED_COMMITS=()

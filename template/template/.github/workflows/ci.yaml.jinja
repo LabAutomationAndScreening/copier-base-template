@@ -115,6 +115,10 @@ jobs:
     uses: ./.github/workflows/confirm-on-tagged-copier-template.yaml
 
   workflow-summary:
+    # The branch ruleset requires a check called `required-check`. It is this job's own result, not a posted status,
+    # because a PR from a fork has a read-only token. Only a run whose result decides the merge may use the name: a push
+    # run can pass by skipping its jobs as duplicates before the pull_request run has finished.
+    name: ${{ (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.confirm-on-tagged-copier-template.outputs.tagged != 'false')) && 'required-check' || 'workflow-summary' }}
     runs-on: {% endraw %}{{ gha_linux_runner }}{% raw %}
     timeout-minutes: {% endraw %}{{ gha_short_timeout_minutes }}{% raw %}
     needs:
@@ -123,7 +127,7 @@ jobs:
       - changes
       - confirm-on-tagged-copier-template
     permissions:
-      statuses: write # needed for updating status on Dependabot PRs
+      statuses: write # needed to hold the required-check as pending while a copier _commit is untagged, and for updating status on Dependabot PRs
     if: always()
     steps:
       - name: fail if prior job failure
@@ -141,33 +145,25 @@ jobs:
           fi
           echo "✅ All jobs finished with skipped or success"
 
-      - name: Post the required-check status
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+      - name: Hold the required-check as pending while a copier _commit is untagged
+        # An untagged copier _commit is expected while a template change is under development, so it blocks the merge
+        # without failing the run. On a PR from a fork the tag check fails instead, so this step is never reached.
+        if: ${{ github.event_name == 'pull_request' && needs.confirm-on-tagged-copier-template.outputs.tagged == 'false' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          # A status belongs to a commit: the PR's head commit on pull_request events, the merge group's head on
-          # merge_group events, whose payload carries no pull_request at all.
-          COMMIT_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.event.pull_request.head.sha }}
-          TEMPLATE_TAGGED: ${{ needs.confirm-on-tagged-copier-template.outputs.tagged }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
           UNTAGGED_COMMITS: ${{ needs.confirm-on-tagged-copier-template.outputs.untagged-commits }}
         run: |
-          # An untagged copier _commit is expected while a template change is under development, so it holds the
-          # required-check as pending (blocking the merge) rather than failing the run.
-          STATE=success
-          DESCRIPTION="✅ All required checks passed in the job triggered by ${{ github.event_name }}"
-          if [ "$TEMPLATE_TAGGED" == "false" ]; then
-            STATE=pending
-            read -ra COMMITS <<< "$UNTAGGED_COMMITS"
-            DESCRIPTION="⏳ _commit ${UNTAGGED_COMMITS} is untagged; re-pin to a release tag to merge"
-            # a status description over 140 characters is rejected, and the check's warnings already name each file
-            if [ ${#COMMITS[@]} -gt 1 ]; then
-              DESCRIPTION="⏳ ${#COMMITS[@]} copier _commit values are untagged; re-pin to release tags to merge"
-            fi
+          read -ra COMMITS <<< "$UNTAGGED_COMMITS"
+          DESCRIPTION="⏳ _commit ${UNTAGGED_COMMITS} is untagged; re-pin to a release tag to merge"
+          # a status description over 140 characters is rejected, and the check's warnings already name each file
+          if [ ${#COMMITS[@]} -gt 1 ]; then
+            DESCRIPTION="⏳ ${#COMMITS[@]} copier _commit values are untagged; re-pin to release tags to merge"
           fi
           gh api \
             -X POST -H "Accept: application/vnd.github.v3+json" \
             "/repos/${{ github.repository }}/statuses/${COMMIT_SHA}" \
-            -f state="$STATE" -f context="required-check" -f description="$DESCRIPTION" \
+            -f state=pending -f context="required-check" -f description="$DESCRIPTION" \
             -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Mark updated dependabot hash commit as succeeded
