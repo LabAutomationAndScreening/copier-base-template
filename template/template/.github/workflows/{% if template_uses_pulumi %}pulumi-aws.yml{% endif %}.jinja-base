@@ -95,7 +95,7 @@ on:
         default: ''
         type: string
       DOWNLOAD_ARTIFACT_PATH:
-        description: 'Path to extract the downloaded artifact to: absolute, such as /tmp/<name>, or relative to the workspace, such as tmp/<name>. An empty path extracts into the workspace root. The clean git tree check at the end of the job fails on any file extracted into the checkout that .gitignore does not cover.'
+        description: 'Path to extract the downloaded artifact to, required when DOWNLOAD_ARTIFACT_NAME is set: absolute, such as /tmp/<name>, or relative to the workspace, such as tmp/<name>, or . for the workspace root. The clean git tree check at the end of the job fails on any file extracted into the checkout that .gitignore does not cover.'
         required: false
         default: ''
         type: string
