@@ -45,7 +45,6 @@ jobs:
     uses: ./.github/workflows/pre-commit.yaml
     permissions:
       contents: read # needed to check out the code
-      id-token: write # needed to assume OIDC roles (e.g. for downloading from CodeArtifact)
     with:
       python-version: {% endraw %}{{ python_version }}{% raw %}
 
