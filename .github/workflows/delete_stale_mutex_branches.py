@@ -14,6 +14,9 @@ import time
 
 REMOTE = "origin"
 QUEUE_FILE = "mutex_queue"
+# the line a job adds to the queue: <run id>-<when it asked for the lock, in Unix seconds>-<random number>, and since
+# v1.0.0-alpha.10 of the action -<suffix>
+TICKET = re.compile(r"\d+-(\d{10})-\d+(-.*)?")
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
@@ -48,9 +51,7 @@ def holds_a_lock_queue(*, commit: str) -> bool:
 def is_stale(*, commit: str) -> bool:
     queue = run_git("show", f"{commit}:{QUEUE_FILE}")
     for line in queue.splitlines():
-        # a job's ticket: <run id>-<when it asked for the lock, in Unix seconds>-<random number>, and in newer versions of
-        # the action -<suffix>
-        ticket = re.match(r"\d+-(\d+)-\d+", line)
+        ticket = TICKET.fullmatch(line)
         if ticket is None:
             raise CleanupError(f"Kept, since {QUEUE_FILE} holds something other than the action's tickets")
         lock_requested_at = int(ticket[1])

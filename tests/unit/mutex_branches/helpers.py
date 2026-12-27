@@ -13,7 +13,9 @@ from ..hooks.helpers import git
 
 SCRIPT = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "delete_stale_mutex_branches.py"
 QUEUE_FILE = "mutex_queue"
-DEAD_LOCK_AGE = timedelta(days=1)
+# the script takes a job for dead a day after it asked for the lock; the gap on the live side is time for the test to run
+OLDEST_LIVE_AGE = timedelta(days=1) - timedelta(minutes=5)
+YOUNGEST_DEAD_AGE = timedelta(days=1) + timedelta(seconds=1)
 
 
 def run_cleanup(*, checkout: Path, path: str = os.environ["PATH"]) -> subprocess.CompletedProcess[str]:
@@ -28,10 +30,10 @@ def run_cleanup(*, checkout: Path, path: str = os.environ["PATH"]) -> subprocess
     )
 
 
-def ticket(*, age: timedelta) -> str:
+def ticket(*, age: timedelta, suffix: str = "-default") -> str:
     """Return the line gh-action-mutex adds to the queue for a job that asked for the lock `age` ago."""
     requested_at = int(time.time() - age.total_seconds())
-    return f"{random.randint(10**10, 10**11)}-{requested_at}-{random.randint(0, 999)}-default\n"
+    return f"{random.randint(10**10, 10**11)}-{requested_at}-{random.randint(0, 999)}{suffix}\n"
 
 
 def commit_queue(*, repo: Path, queue: str) -> None:

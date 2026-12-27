@@ -1,4 +1,3 @@
-import random
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -9,7 +8,8 @@ from ..hooks.helpers import REMOTE_NAME
 from ..hooks.helpers import commit
 from ..hooks.helpers import git
 from ..hooks.helpers import make_repos
-from .helpers import DEAD_LOCK_AGE
+from .helpers import OLDEST_LIVE_AGE
+from .helpers import YOUNGEST_DEAD_AGE
 from .helpers import branches
 from .helpers import commit_queue
 from .helpers import path_where_git_push_comes_second
@@ -25,15 +25,6 @@ def _random_branch_name() -> str:
 
 def _random_mutex_branch_name() -> str:
     return f"mutex-{uuid4().hex[:12]}"
-
-
-def _random_age_of_a_live_lock() -> timedelta:
-    time_for_the_test_to_run = timedelta(minutes=5)
-    return random.uniform(0, 1) * (DEAD_LOCK_AGE - time_for_the_test_to_run)
-
-
-def _random_age_of_a_dead_lock() -> timedelta:
-    return random.uniform(1, 100) * DEAD_LOCK_AGE
 
 
 class TestWhenCleaningUpMutexBranches:
@@ -60,16 +51,24 @@ class TestWhenCleaningUpMutexBranches:
 
     def test_Given_a_job_may_still_hold_the_lock__Then_its_branch_is_kept(self):
         mutex_branch = _random_mutex_branch_name()
-        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=ticket(age=_random_age_of_a_live_lock()))
+        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=ticket(age=OLDEST_LIVE_AGE))
 
         result = run_cleanup(checkout=self.checkout)
 
         assert result.returncode == 0, result.stderr
         assert mutex_branch in branches(self.remote)
 
-    def test_Given_the_job_holding_the_lock_must_have_died__Then_its_branch_is_deleted(self):
+    @pytest.mark.parametrize(
+        "suffix",
+        [
+            pytest.param("-default", id="ticket-with-a-suffix"),
+            pytest.param("", id="ticket-from-before-v1.0.0-alpha.10-of-the-action"),
+        ],
+    )
+    def test_Given_the_job_holding_the_lock_must_have_died__Then_its_branch_is_deleted(self, suffix: str):
         mutex_branch = _random_mutex_branch_name()
-        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=ticket(age=_random_age_of_a_dead_lock()))
+        dead_job = ticket(age=YOUNGEST_DEAD_AGE, suffix=suffix)
+        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=dead_job)
         assert mutex_branch in branches(self.remote)
 
         result = run_cleanup(checkout=self.checkout)
@@ -79,8 +78,8 @@ class TestWhenCleaningUpMutexBranches:
 
     def test_Given_a_job_may_still_wait_behind_one_that_must_have_died__Then_its_branch_is_kept(self):
         mutex_branch = _random_mutex_branch_name()
-        dead_job = ticket(age=_random_age_of_a_dead_lock())
-        waiting_job = ticket(age=_random_age_of_a_live_lock())
+        dead_job = ticket(age=YOUNGEST_DEAD_AGE)
+        waiting_job = ticket(age=OLDEST_LIVE_AGE)
         push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=dead_job + waiting_job)
 
         result = run_cleanup(checkout=self.checkout)
@@ -147,6 +146,8 @@ class TestWhenCleaningUpMutexBranches:
         [
             pytest.param("\n", id="blank-line-has-no-parts"),
             pytest.param(f"{uuid4().hex}-not-a-time\n", id="second-part-is-not-a-time"),
+            pytest.param("1-1000000000-1junk\n", id="starts-like-an-old-ticket"),
+            pytest.param(f"1-{'9' * 400}-1\n", id="time-is-too-large-for-a-float"),
         ],
     )
     def test_Given_a_queue_holds_something_other_than_tickets__Then_the_rest_are_deleted_and_it_fails_naming_that_branch(
