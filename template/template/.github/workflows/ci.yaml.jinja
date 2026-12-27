@@ -8,6 +8,10 @@ on:
   pull_request:
   workflow_dispatch: # a manual run executes every job for the chosen branch, as information only: it posts no required-check
 
+concurrency: # keep deploys on main in order: each run on main waits for the one before it, and every other run gets a group of its own
+  group: ci-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  queue: max
+
 env:
   PYTHONUNBUFFERED: True
   PRE_COMMIT_HOME: ${{ github.workspace }}/.precommit_cache

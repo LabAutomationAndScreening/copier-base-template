@@ -228,6 +228,19 @@ jobs:
           check true false "infrastructure/**/*.py" "infrastructure/tests/**/*.py"
           check true true "{src,tests}/**/*.py" "tests/**/*.py"
 
+      - name: Confirm CI runs on main wait for each other only in Pulumi templates # a copier.yaml task removes the concurrency block from the others
+        run: |
+          check() { # <template_uses_pulumi> <number of concurrency blocks>
+            file="$RUNNER_TEMP/pulumi-rules-$1-false/template/.github/workflows/ci.yaml.jinja" # rendered by the previous step
+            found="$(grep -c '^concurrency:' "$file" || true)"
+            if [ "$found" != "$2" ]; then
+              echo "With template_uses_pulumi=$1, the CI workflow the instantiated template ships has ${found:-no file to look for} concurrency blocks instead of $2"
+              exit 1
+            fi
+          }
+          check true 1
+          check false 0
+
       - name: Delete files from initial repo
         run: |
           # Delete everything except the folder containing the instantiated template, including dotfiles so that none of them can mask one missing from the instantiated template
