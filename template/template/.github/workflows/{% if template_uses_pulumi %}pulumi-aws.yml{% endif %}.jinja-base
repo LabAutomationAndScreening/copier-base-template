@@ -50,7 +50,7 @@ on:
         default: false
         type: boolean
       E2E_TEST_DIR:
-        description: 'Relative path to a directory whose package.json has a test-e2e script. When set, after Pulumi Up and still holding the stack mutex, runs `pnpm test-e2e` there against the deployed stack. The suite gets the stack outputs file path in E2E_STACK_OUTPUTS_FILE and, when DOWNLOAD_ARTIFACT_PATH is set, the downloaded artifact path in EXPECTED_STATIC_ASSETS_DIR. Its only AWS credentials are for the role in the -e2e-testing-role-arn stack output, or none when the stack has no such output'
+        description: 'Relative path to a directory whose package.json has a test-e2e script. When set, after Pulumi Up and still holding the stack mutex, runs `pnpm test-e2e` there against the deployed stack. The suite gets the stack outputs file path in E2E_STACK_OUTPUTS_FILE and, when DOWNLOAD_ARTIFACT_PATH is set, the downloaded artifact path in E2E_ARTIFACT_DIR. Its only AWS credentials are for the role in the -e2e-testing-role-arn stack output, or none when the stack has no such output'
         required: false
         default: ''
         type: string
@@ -153,7 +153,7 @@ jobs:
           exit 1
 
       - name: Require the artifact name and path together
-        # with only a path, nothing is downloaded but the E2E suite compares against that path; with only a name, the artifact lands in the workspace root and nothing is compared
+        # with only a path, nothing is downloaded but the E2E tests are told to look there; with only a name, the artifact lands in the workspace root and they are not told about it
         if: ${{ (inputs.DOWNLOAD_ARTIFACT_NAME == '') != (inputs.DOWNLOAD_ARTIFACT_PATH == '') }}
         run: |
           echo "::error::DOWNLOAD_ARTIFACT_NAME and DOWNLOAD_ARTIFACT_PATH must be set together or both left empty"
@@ -185,7 +185,7 @@ jobs:
         uses: ben-z/gh-action-mutex@{% endraw %}{{ gha_mutex }}{% raw %}
         with:
           branch: mutex-pulumi-${{ inputs.PULUMI_STACK_NAME }}-${{ inputs.ADDITIONAL_MUTEX_SUFFIX }}
-        timeout-minutes: {% endraw %}{{ gha_xlong_timeout_minutes }}{% raw %}  # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it. A deploy with E2E_TEST_DIR holds the lock through its CloudFront invalidation and E2E run too
+        timeout-minutes: {% endraw %}{{ gha_xlong_timeout_minutes }}{% raw %}  # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it. A deploy with E2E_TEST_DIR holds the lock until its E2E tests are done
 
       - name: Pulumi Initial Destroy to cleanup any leftovers
         uses: ./.github/actions/pulumi_ephemeral_deploy
@@ -251,11 +251,11 @@ jobs:
           DOWNLOAD_ARTIFACT_PATH: ${{ inputs.DOWNLOAD_ARTIFACT_PATH }}
         run: |
           printf '%s' "$STACK_OUTPUTS" > "$E2E_STACK_OUTPUTS_FILE"
-          # the suite skips its byte-for-byte artifact comparison when this is unset, so set it only when an artifact was downloaded
+          # only when an artifact was downloaded, so that the tests can tell whether there is one to compare the deployment with
           if [ -n "$DOWNLOAD_ARTIFACT_PATH" ]; then
             # the path can be absolute or relative to the workspace, and the suite runs from its own directory, so always give it an absolute one
-            EXPECTED_STATIC_ASSETS_DIR=$(realpath -e "$DOWNLOAD_ARTIFACT_PATH")
-            export EXPECTED_STATIC_ASSETS_DIR
+            E2E_ARTIFACT_DIR=$(realpath -e "$DOWNLOAD_ARTIFACT_PATH")
+            export E2E_ARTIFACT_DIR
           fi
 
           role_arn=$(jq -r '."-e2e-testing-role-arn" // empty' "$E2E_STACK_OUTPUTS_FILE")
