@@ -23,6 +23,7 @@ env:
 
 permissions:
   contents: read # needed to check out the code
+  id-token: write # needed to assume OIDC roles (e.g. for downloading from CodeArtifact)
 
 jobs:
   pre-commit:
