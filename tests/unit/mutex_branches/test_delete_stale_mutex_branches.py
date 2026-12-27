@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from ..hooks.helpers import REMOTE_NAME
+from ..hooks.helpers import commit
 from ..hooks.helpers import git
 from ..hooks.helpers import make_repos
 from .helpers import DEAD_LOCK_AGE
@@ -29,6 +30,10 @@ def _random_mutex_branch_name() -> str:
 def _random_age_of_a_live_lock() -> timedelta:
     time_for_the_test_to_run = timedelta(minutes=5)
     return random.uniform(0, 1) * (DEAD_LOCK_AGE - time_for_the_test_to_run)
+
+
+def _random_age_of_a_dead_lock() -> timedelta:
+    return random.uniform(1, 100) * DEAD_LOCK_AGE
 
 
 class TestWhenCleaningUpMutexBranches:
@@ -62,11 +67,9 @@ class TestWhenCleaningUpMutexBranches:
         assert result.returncode == 0, result.stderr
         assert mutex_branch in branches(self.remote)
 
-    def test_Given_the_job_holding_the_lock_must_have_died_and_a_newer_job_waits__Then_its_branch_is_deleted(self):
+    def test_Given_the_job_holding_the_lock_must_have_died__Then_its_branch_is_deleted(self):
         mutex_branch = _random_mutex_branch_name()
-        dead_job = ticket(age=random.uniform(1, 100) * DEAD_LOCK_AGE)
-        waiting_job = ticket(age=_random_age_of_a_live_lock())
-        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=dead_job + waiting_job)
+        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=ticket(age=_random_age_of_a_dead_lock()))
         assert mutex_branch in branches(self.remote)
 
         result = run_cleanup(checkout=self.checkout)
@@ -74,9 +77,34 @@ class TestWhenCleaningUpMutexBranches:
         assert result.returncode == 0, result.stderr
         assert mutex_branch not in branches(self.remote)
 
+    def test_Given_a_job_may_still_wait_behind_one_that_must_have_died__Then_its_branch_is_kept(self):
+        mutex_branch = _random_mutex_branch_name()
+        dead_job = ticket(age=_random_age_of_a_dead_lock())
+        waiting_job = ticket(age=_random_age_of_a_live_lock())
+        push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue=dead_job + waiting_job)
+
+        result = run_cleanup(checkout=self.checkout)
+
+        assert result.returncode == 0, result.stderr
+        assert mutex_branch in branches(self.remote)
+
     def test_Given_a_branch_of_code_is_named_like_a_mutex_branch__Then_it_is_kept(self):
         code_branch = _random_mutex_branch_name()
         _ = git("push", REMOTE_NAME, f"{self.repos.branch}:refs/heads/{code_branch}", cwd=self.repos.work)
+
+        result = run_cleanup(checkout=self.checkout)
+
+        assert result.returncode == 0, result.stderr
+        assert code_branch in branches(self.remote)
+
+    def test_Given_a_branch_of_code_holds_a_free_locks_queue_file_too__Then_it_is_kept(self):
+        code_branch = _random_mutex_branch_name()
+        push_mutex_branch(repo=self.repos.work, branch=code_branch, queue="")
+        code_file = f"{uuid4().hex}.py"
+        (self.repos.work / code_file).touch()
+        _ = git("add", code_file, cwd=self.repos.work)
+        _ = commit(repo=self.repos.work, message="code")
+        _ = git("push", REMOTE_NAME, code_branch, cwd=self.repos.work)
 
         result = run_cleanup(checkout=self.checkout)
 
@@ -113,6 +141,31 @@ class TestWhenCleaningUpMutexBranches:
         assert other_branch not in branches(self.remote)
         assert result.returncode == 1
         assert result.stderr.splitlines()[-1].endswith(refused_branch)
+
+    @pytest.mark.parametrize(
+        "not_a_ticket",
+        [
+            pytest.param("\n", id="blank-line-has-no-parts"),
+            pytest.param(f"{uuid4().hex}-not-a-time\n", id="second-part-is-not-a-time"),
+        ],
+    )
+    def test_Given_a_queue_holds_something_other_than_tickets__Then_the_rest_are_deleted_and_it_fails_naming_that_branch(
+        self, not_a_ticket: str
+    ):
+        # git lists branches by name, so the one that can't be read is checked first
+        unreadable_branch, other_branch = sorted([_random_mutex_branch_name(), _random_mutex_branch_name()])
+        push_mutex_branch(repo=self.repos.work, branch=unreadable_branch, queue=not_a_ticket)
+        push_mutex_branch(repo=self.repos.work, branch=other_branch, queue="")
+        assert other_branch in branches(self.remote)
+
+        result = run_cleanup(checkout=self.checkout)
+
+        branches_left = branches(self.remote)
+
+        assert other_branch not in branches_left
+        assert unreadable_branch in branches_left
+        assert result.returncode == 1
+        assert result.stderr.splitlines()[-1].endswith(unreadable_branch)
 
     def test_Given_the_remote_has_no_mutex_branches__Then_it_succeeds_leaving_every_branch_as_it_was(self):
         branches_before = branches(self.remote)
