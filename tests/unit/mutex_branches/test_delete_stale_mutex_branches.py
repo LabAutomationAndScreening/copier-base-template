@@ -38,8 +38,17 @@ class TestWhenCleaningUpMutexBranches:
             "clone", "--depth", "1", "--branch", self.repos.base, self.remote.as_uri(), str(self.checkout), cwd=tmp_path
         )
 
-    def test_Given_no_job_holds_or_waits_for_the_lock__Then_its_branch_is_deleted_and_the_log_names_it(self):
-        mutex_branch = _random_mutex_branch_name()
+    @pytest.mark.parametrize(
+        "end_of_name",
+        [
+            pytest.param("", id="name-without-a-slash"),
+            pytest.param(f"/{uuid4().hex}", id="name-with-a-slash-as-in-a-docker-image-name"),
+        ],
+    )
+    def test_Given_no_job_holds_or_waits_for_the_lock__Then_its_branch_is_deleted_and_the_log_names_it(
+        self, end_of_name: str
+    ):
+        mutex_branch = _random_mutex_branch_name() + end_of_name
         push_mutex_branch(repo=self.repos.work, branch=mutex_branch, queue="")
         assert mutex_branch in branches(self.remote)
 

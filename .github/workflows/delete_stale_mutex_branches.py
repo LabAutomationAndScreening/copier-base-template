@@ -39,8 +39,9 @@ def fetch_mutex_branches() -> dict[str, str]:
     if run_git("ls-remote", REMOTE, "refs/heads/mutex-*") == "":
         return {}
     _ = run_git("fetch", "--depth", "1", REMOTE, f"+refs/heads/mutex-*:refs/remotes/{REMOTE}/mutex-*")
-    listing = run_git("for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", f"refs/remotes/{REMOTE}/mutex-*")
-    return dict(line.split(" ") for line in listing.splitlines())
+    listing = run_git("for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", f"refs/remotes/{REMOTE}")
+    # filtered here because in a for-each-ref pattern, * would leave out names with a slash, such as a Docker image's lock
+    return dict(line.split(" ") for line in listing.splitlines() if line.startswith("mutex-"))
 
 
 def holds_a_lock_queue(*, commit: str) -> bool:
