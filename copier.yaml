@@ -120,6 +120,12 @@ _tasks:
         python3 '{{ _copier_conf.src_path }}/src/copier_base_template/copier_tasks/remove_matching_lines.py' \
             --line-regex '^\s+"\.\./\.config/taskfiles/scripts",?\s*(#.*)?$' \
             --target-file .config/pyrefly.toml
+  # Only templates that deploy with Pulumi need their CI runs on main to wait for each other. The block is matched by its
+  # comment, not just by `concurrency:`, because on an update this also runs on the template's own files, where it must not
+  # delete a concurrency block the template added itself.
+  - command: |
+        sed -i '/^concurrency: # keep deploys on main in order/,/^$/d' template/.github/workflows/ci.yaml.jinja
+    when: "{{ not template_uses_pulumi }}"
   # Copier does not preserve executable permissions when instantiating the template, so we set them explicitly here.
   # git update-index is also needed because with core.fileMode=false (common on WSL2) git ignores the on-disk exec bit,
   # so a plain `git add` would not capture it. It is guarded on the file being tracked, since on an initial `copier copy`
