@@ -130,7 +130,7 @@ permissions:
 
 jobs:
   pulumi:
-    concurrency: # one job at a time per stack. Previews wait too, since one that ran during a deploy would show a half-finished state
+    concurrency: # one job at a time per stack name and suffix, so projects whose stacks have the same name share a lock unless a suffix tells them apart. Previews wait too, since one that ran during a deploy would show a half-finished state
       group: pulumi-${{ inputs.PULUMI_STACK_NAME }}-${{ inputs.ADDITIONAL_LOCK_SUFFIX }}
       queue: max
     runs-on: {% endraw %}{{ gha_linux_runner }}{% raw %}
