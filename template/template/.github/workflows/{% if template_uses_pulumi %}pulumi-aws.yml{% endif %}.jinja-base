@@ -50,7 +50,7 @@ on:
         default: false
         type: boolean
       E2E_TEST_DIR:
-        description: 'Relative path to a directory whose package.json has a test-e2e script. When set, after Pulumi Up and still holding the stack mutex, runs `pnpm test-e2e` there against the deployed stack. The suite gets the stack outputs file path in E2E_STACK_OUTPUTS_FILE and, when DOWNLOAD_ARTIFACT_PATH is set, the downloaded artifact path in E2E_ARTIFACT_DIR. Its only AWS credentials are for the role in the -e2e-testing-role-arn stack output, or none when the stack has no such output'
+        description: 'Relative path to a directory whose package.json has a test-e2e script. When set, after Pulumi Up and still holding the stack lock, runs `pnpm test-e2e` there against the deployed stack. The suite gets the stack outputs file path in E2E_STACK_OUTPUTS_FILE and, when DOWNLOAD_ARTIFACT_PATH is set, the downloaded artifact path in E2E_ARTIFACT_DIR. Its only AWS credentials are for the role in the -e2e-testing-role-arn stack output, or none when the stack has no such output'
         required: false
         default: ''
         type: string
@@ -84,8 +84,8 @@ on:
         required: false
         default: '.'
         type: string
-      ADDITIONAL_MUTEX_SUFFIX:
-        description: 'additional text to add on to the mutex branch name to determine more specific locking beyond just the stack name'
+      ADDITIONAL_LOCK_SUFFIX:
+        description: 'additional text to add on to the name of the stack lock to determine more specific locking beyond just the stack name'
         required: false
         default: ''
         type: string
@@ -125,11 +125,14 @@ env:
 
 permissions:
   id-token: write # needed to assume OIDC roles (e.g. for downloading from CodeArtifact)
-  contents: write # needed for mutex
+  contents: read # needed to check out the code
   pull-requests: write # needed to post the preview on the PR as a comment
 
 jobs:
   pulumi:
+    concurrency: # one job at a time per stack name and suffix, so projects whose stacks have the same name share a lock unless a suffix tells them apart. Previews wait too, since one that ran during a deploy would show a half-finished state
+      group: pulumi-${{ inputs.PULUMI_STACK_NAME }}-${{ inputs.ADDITIONAL_LOCK_SUFFIX }}
+      queue: max
     runs-on: {% endraw %}{{ gha_linux_runner }}{% raw %}
     timeout-minutes: {% endraw %}{{ gha_xxlong_timeout_minutes }}{% raw %}
     outputs:
@@ -180,12 +183,6 @@ jobs:
         with:
           name: ${{ inputs.DOWNLOAD_ARTIFACT_NAME }}
           path: ${{ inputs.DOWNLOAD_ARTIFACT_PATH }}
-
-      - name: Set up mutex # Github concurrency management is horrible, things get arbitrarily cancelled if queued up. So using mutex until github fixes itself. When multiple jobs are modifying cache at once, weird things can happen.  possible issue is https://github.com/actions/toolkit/issues/658
-        uses: ben-z/gh-action-mutex@{% endraw %}{{ gha_mutex }}{% raw %}
-        with:
-          branch: mutex-pulumi-${{ inputs.PULUMI_STACK_NAME }}-${{ inputs.ADDITIONAL_MUTEX_SUFFIX }}
-        timeout-minutes: {% endraw %}{{ gha_xlong_timeout_minutes }}{% raw %}  # this is the amount of time this action will wait to attempt to acquire the mutex lock before failing, e.g. if other jobs are queued up in front of it. A deploy with E2E_TEST_DIR holds the lock until its E2E tests are done
 
       - name: Pulumi Initial Destroy to cleanup any leftovers
         uses: ./.github/actions/pulumi_ephemeral_deploy
