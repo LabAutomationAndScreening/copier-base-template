@@ -117,6 +117,7 @@ repos:
     rev: bf91234ba2949363eec3429c4ecc2b39a9e8bfce  # frozen: v0.2.9
     hooks:
       - id: xml-formatter
+        args: [--overwrite, --eof-newline] # without the newline, this hook and end-of-file-fixer keep undoing each other's change
         exclude: |
           (?x)^(
               .*/__[^/]*snapshots[^/]*__/.*|
