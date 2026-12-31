@@ -126,6 +126,7 @@ class ContextUpdater(ContextHook):
         context["gha_mutex"] = "1ebad517141198e08d47cf72f3c0975316620a65 # v1.0.0-alpha.10"
         #######
         context["gha_pnpm_setup"] = "v2.1.0"
+        context["gha_setup_dotnet"] = "v6.1.0"
         context["gha_download_artifact"] = "v8.0.2"
         context["gha_github_script"] = "v8.0.0"
         context["gha_setup_buildx"] = "v4.4.1"
