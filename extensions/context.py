@@ -126,6 +126,7 @@ class ContextUpdater(ContextHook):
         context["gha_mutex"] = "1ebad517141198e08d47cf72f3c0975316620a65 # v1.0.0-alpha.10"
         #######
         context["gha_pnpm_setup"] = "v2.1.0"
+        context["gha_setup_dotnet"] = "v6.1.0"
         context["gha_download_artifact"] = "v8.0.2"
         context["gha_github_script"] = "v8.0.0"
         context["gha_setup_buildx"] = "v4.4.1"
@@ -153,6 +154,8 @@ class ContextUpdater(ContextHook):
         context["gha_xxlong_timeout_minutes"] = "90"
         #######
         context["vacuum_openapi_version"] = "0.42.3"
+        #######
+        context["dotnet_sdk_version"] = "7.0.410"
         #######
         context["debian_release_name"] = "trixie"
         context["alpine_image_version"] = "3.24"

@@ -62,6 +62,8 @@ class ContextUpdater(ContextHook):
         context["mutmut_version"] = "{{ mutmut_version }}"
         context["pyrefly_version"] = "{{ pyrefly_version }}"
         context["vacuum_openapi_version"] = "{{ vacuum_openapi_version }}"
+        #######
+        context["dotnet_sdk_version"] = "{{ dotnet_sdk_version }}"
 
         context["default_node_version"] = "{{ default_node_version }}"
         context["nuxt_ui_version"] = "{{ nuxt_ui_version }}"
@@ -112,6 +114,7 @@ class ContextUpdater(ContextHook):
         context["gha_amazon_ecr_login"] = "{{ gha_amazon_ecr_login }}"
         context["gha_setup_node"] = "{{ gha_setup_node }}"
         context["gha_pnpm_setup"] = "{{ gha_pnpm_setup }}"
+        context["gha_setup_dotnet"] = "{{ gha_setup_dotnet }}"
         context["gha_action_gh_release"] = "{{ gha_action_gh_release }}"
         context["gha_codecov"] = "{{ gha_codecov }}"
         context["gha_mutex"] = "{{ gha_mutex }}"
