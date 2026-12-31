@@ -154,6 +154,8 @@ class ContextUpdater(ContextHook):
         #######
         context["vacuum_openapi_version"] = "0.42.3"
         #######
+        context["dotnet_sdk_version"] = "7.0.410"
+        #######
         context["debian_release_name"] = "trixie"
         context["alpine_image_version"] = "3.24"
         context["nginx_image_version"] = "1.30.9"
