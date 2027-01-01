@@ -93,7 +93,7 @@ python_ci_versions:
       - "{{ py313_version }}"
       - "{{ py314_version }}"{% endif %}{% raw %}
 
-{% endraw %}{% if template_uses_python %}{% raw %}
+
 aws_identity_center_id:
     type: str
     help: What's the ID of your Organization's AWS Identity center, e.g. d-9145c20053?
@@ -117,7 +117,7 @@ core_infra_base_access_profile_name:
     when: "{{ python_package_registry == 'AWS CodeArtifact' or pull_from_ecr }}"
     default: CoreInfraBaseAccess
 
-{% endraw %}{% endif %}{% raw %}
+
 
 {% endraw %}{% if template_uses_pulumi %}{% raw %}
 aws_production_account_id:
