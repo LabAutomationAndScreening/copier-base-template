@@ -17,9 +17,9 @@ node_version: {% endraw %}{{ default_node_version }}{% raw %}
 pnpm_minimum_release_age_exclude: ''
 {% endraw %}{% endif %}{% raw %}
 {% endraw %}{% if template_uses_python %}{% raw %}
-python_package_registry: PyPI
+python_package_registry: PyPI{% endraw %}{% endif %}{% raw %}
 aws_identity_center_id: d-9145c20053
-aws_org_home_region: us-west-2
+aws_org_home_region: us-west-2{% endraw %}{% if template_uses_python %}{% raw %}
 aws_production_account_id: 123456789012
 use_staging_environment: false
 aws_region_for_stack: us-east-2

@@ -64,6 +64,7 @@ repos:
           )$
       - id: end-of-file-fixer
         stages: [pre-commit]
+        exclude_types: [xml] # it adds a single byte, which breaks UTF-16 files; xml-formatter adds the newline itself, except to the .wxs files it skips
         exclude: | # the extra trailing newline in the pull request template makes it easier to click there in the github console. The CLI that programmatically generates devcontainer-lock.json always ends the file incompatible with this hook.
           (?x)^(
               \.github/pull_request_template.md|
