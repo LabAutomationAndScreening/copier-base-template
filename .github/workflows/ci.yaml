@@ -125,6 +125,7 @@ jobs:
         copier: [
           '--data-file tests/copier_data/data1.yaml',
           '--data-file tests/copier_data/data2.yaml',
+          '--data-file tests/copier_data/data3.yaml',
           ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
@@ -194,6 +195,18 @@ jobs:
               if missing := kept - set(config[key]):
                   raise SystemExit(f"pyrefly.toml in the instantiated template no longer lists {sorted(missing)} in {key}")
           EOF
+
+      - name: Confirm a project rendered from the instantiated template gets the AWS account it pulls images from # the template renders without an error even when it lacks the questions
+        run: |
+          rendered="$RUNNER_TEMP/project-pulling-from-ecr"
+          copier copy --quiet --trust --skip-tasks --defaults --data-file new-template/tests/copier_data/data2.yaml --data 'python_ci_versions=["${{ matrix.python-version }}"]' ./new-template "$rendered"
+          for expected in "'us-east-1'" "'arn:aws:iam::012321432543:role/MyAccessRole'"; do
+            if ! grep -qF "default: $expected" "$rendered/.github/actions/ecr-auth/action.yml"; then
+              echo "The ecr-auth action does not default to $expected, the value in the template's data2.yaml. Its defaults are:"
+              grep "default:" "$rendered/.github/actions/ecr-auth/action.yml"
+              exit 1
+            fi
+          done
 
       - name: Confirm the Pulumi rule files are only in Pulumi templates and name the folders their code is in # copier.yaml rewrites their paths when the code is at the repo root
         run: |
